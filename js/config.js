@@ -8,8 +8,8 @@
 //  Pokud necháte hodnoty prázdné, portál poběží v DEMO režimu
 //  (ukázková data uložená jen ve vašem prohlížeči).
 // =====================================================================
-export const SUPABASE_URL = "";       // např. "https://abcdefgh.supabase.co"
-export const SUPABASE_ANON_KEY = "";  // např. "eyJhbGciOi..." nebo "sb_publishable_..."
+export const SUPABASE_URL = "https://uonqoycjrqgwozvqwhei.supabase.co";
+export const SUPABASE_ANON_KEY = "sb_publishable_rr8Mv7GDdvzHDSnAUjye8w_pNREoclA";
 
 // Maximální velikost nahrávaného souboru v MB (free tarif Supabase: 50 MB)
 export const MAX_UPLOAD_MB = 50;
