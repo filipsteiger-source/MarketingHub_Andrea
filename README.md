@@ -97,7 +97,7 @@ V Supabase otevřete **Edge Functions**.
 
 1. **Deploy a new function → Via Editor**, název `notify`, smažte ukázkový kód a vložte obsah `supabase/functions/notify/index.ts`. Klikněte **Deploy**.
    Poté v detailu funkce (**Details / Settings**) **vypněte „Verify JWT“** – funkce si oprávnění ověřuje sama (a plánovač připomínek se přihlašuje tajným klíčem).
-2. Stejně vytvořte funkci `admin-users` s obsahem `supabase/functions/admin-users/index.ts` (Verify JWT nechte zapnuté).
+2. Stejně vytvořte funkci `admin-users` s obsahem `supabase/functions/admin-users/index.ts` a **Verify JWT vypněte i u ní** (s novými klíči `sb_publishable_…` by jinak volání selhalo; funkce ověřuje přihlášení i roli administrátora sama).
 3. **Edge Functions → Secrets** – přidejte:
 
 | Název | Hodnota |
@@ -110,7 +110,7 @@ V Supabase otevřete **Edge Functions**.
 
 (Pro Resend místo toho `EMAIL_PROVIDER=resend` a `RESEND_API_KEY`.)
 
-*Pokročilí:* funkce lze nasadit i přes Supabase CLI: `supabase functions deploy notify --no-verify-jwt` a `supabase functions deploy admin-users`.
+*Pokročilí:* funkce lze nasadit i přes Supabase CLI: `supabase functions deploy notify --no-verify-jwt` a `supabase functions deploy admin-users --no-verify-jwt`.
 
 ### 5. Zveřejnění přes GitHub Pages
 
@@ -158,5 +158,6 @@ Otevřete `supabase/cron.sql`, nahraďte `<PROJECT_REF>`, `<ANON_KEY>` a `<CRON_
 | Po přihlášení „Účet nemá profil“ | Schéma bylo spuštěno až po vytvoření uživatele. V SQL Editoru: `insert into profiles(id,email,role) select id,email,'admin' from auth.users where email='…';` |
 | E-maily nechodí | Zkontrolujte Secrets, ověřeného odesílatele v Brevo a *Historii odeslaných e-mailů* v Nastavení. Podívejte se i do spamu. |
 | Nelze vytvořit účet klienta | Funkce `admin-users` není nasazená nebo chybí Secrets; detail chyby je v Supabase → Edge Functions → Logs. |
+| „permission denied for table …“ | Spusťte znovu konec souboru `schema.sql` (blok `grant …`) – nové projekty Supabase tabulky nezpřístupňují automaticky. |
 | Web ukazuje DEMO režim | V `js/config.js` nejsou vyplněné údaje Supabase. |
 | Nahrání videa selže | Soubor je větší než 50 MB – zmenšete ho (např. HandBrake) nebo přejděte na vyšší tarif Supabase. |
