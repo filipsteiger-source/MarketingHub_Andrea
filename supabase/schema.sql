@@ -271,3 +271,13 @@ create policy media_admin on storage.objects for all
 drop policy if exists media_client_read on storage.objects;
 create policy media_client_read on storage.objects for select
   using (bucket_id = 'media' and (storage.foldername(name))[1] = public.my_client_id()::text);
+
+-- ---------------------------------------------------------------------
+--  Zpřístupnění tabulek pro Data API (nové projekty Supabase je
+--  nepovolují automaticky). Kdo co vidí, dál řídí pravidla RLS výše.
+-- ---------------------------------------------------------------------
+grant usage on schema public to anon, authenticated, service_role;
+grant select, insert, update, delete on all tables in schema public to authenticated;
+grant all on all tables in schema public to service_role;
+grant usage, select on all sequences in schema public to authenticated, service_role;
+grant execute on all functions in schema public to authenticated, service_role;
