@@ -68,6 +68,7 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 };
+const brand = () => `<div class="logo"><span class="name">Andrea Steigerová</span><span class="sub">Marketingový portál</span></div>`;
 const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
 const mobileMQ = matchMedia("(max-width: 860px)");
 const isMobile = () => mobileMQ.matches;
@@ -166,7 +167,7 @@ async function loadData() {
 function renderLogin() {
   $("#root").innerHTML = `
   <div class="login-wrap"><div class="login-card">
-    <div class="row" style="margin-bottom:26px"><div class="logo" style="margin:0"><div class="mark">✦</div>Marketingový portál</div><div class="spacer"></div><div class="seg">${langButtons(true)}</div></div>
+    <div class="row" style="margin-bottom:26px">${brand()}<div class="spacer"></div><div class="seg">${langButtons(true)}</div></div>
     <h1>Přihlášení</h1>
     <p class="muted" style="margin-top:-4px">Správa kampaní, mediaplánů a příspěvků na sociálních sítích.</p>
     <form id="loginForm">
@@ -232,7 +233,7 @@ function renderShell() {
   $("#root").innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
-      <div class="logo"><div class="mark">✦</div>Marketingový portál</div>
+      ${brand()}
       <nav class="nav">${navItems.map(([id, label]) => `<a href="#/${id}" data-nav="${id}">${icon(id)}${label}</a>`).join("")}</nav>
       <div class="foot">
         <div class="avatar">${esc(initials(p.full_name || p.email))}</div>
@@ -245,7 +246,7 @@ function renderShell() {
     <div class="main">
       ${isDemo ? `<div class="demo-banner">DEMO režim – data jsou uložena jen v tomto prohlížeči a e-maily se neodesílají. <a href="#" id="resetDemo">Obnovit ukázková data</a></div>` : ""}
       <header class="topbar">
-        <div class="logo mlogo"><div class="mark">✦</div></div>
+        <div class="logo mono mlogo"><span class="name">AS</span></div>
         <div class="switcher" id="switcher"></div>
         <div class="spacer"></div>
         ${S.isAdmin ? `<button class="btn primary" id="quickPost">${icon("plus", "sm")} Nový příspěvek</button>` : ""}
@@ -345,8 +346,8 @@ function viewDashboard(v) {
   const greet = t(now.getHours() < 12 ? "Dobré ráno" : now.getHours() < 18 ? "Dobré odpoledne" : "Dobrý večer");
 
   v.innerHTML = `
-  <div class="page-head"><div><h1>${greet}, ${esc((S.profile.full_name || "").split(" ")[0])}</h1>
-    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? t("Přehled všech klientů") : ""} · ${now.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}</div></div></div>
+  <div class="page-head"><div><div class="eyebrow">${now.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}</div><h1>${greet}, ${esc((S.profile.full_name || "").split(" ")[0])}</h1>
+    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? t("Přehled všech klientů") : ""}</div></div></div>
   ${!S.isAdmin && review.length ? `<div class="card note" style="margin-bottom:16px"><h3>${icon("clock")} ${t("Čeká na vaše schválení ({n})", { n: review.length })}</h3>${timeline(review)}</div>` : ""}
   <div class="grid grid-4" style="margin-bottom:16px">
     <div class="card stat"><span class="ico">${icon("calendar", "sm")}</span><span class="num">${thisWeek.length}</span><span class="lbl">Příspěvků tento týden</span></div>

@@ -15,7 +15,7 @@ export function applyTheme() {
   const th = getTheme();
   const dark = th === "dark" || (th === "auto" && darkMQ.matches);
   document.documentElement.dataset.theme = dark ? "dark" : "light";
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#111114" : "#f6f6f8");
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", dark ? "#131312" : "#f7f6f3");
 }
 export const setTheme = (th) => { localStorage.setItem("mp-theme", th); applyTheme(); };
 darkMQ.addEventListener?.("change", applyTheme);
