@@ -151,20 +151,29 @@ function seed() {
       if (st === "review") comments.push({ id: uid(), post_id: post.id, author_id: "u-admin", author_name: "Administrátorka", body: "Prosím o kontrolu textu, díky!", created_at: now.toISOString() });
     }
   });
+  // výkazy práce – pár záznamů za poslední 2 měsíce
+  const work = [];
+  const tasks = ["Příprava obsahového plánu", "Tvorba grafiky k příspěvkům", "Copywriting a korektury", "Správa reklam a vyhodnocení", "Komunikace s klientem, porada", "Focení produktů"];
+  projects.forEach((p, pi) => {
+    for (let i = 0; i < 6; i++) work.push({ id: uid(), project_id: p.id, work_date: iso(-3 - i * 7 - (pi % 3)), description: tasks[(i + pi) % tasks.length], hours: [1, 1.5, 2, 3, 0.5, 4][(i + pi) % 6], rate: 600, created_by: null, created_at: now.toISOString() });
+  });
+  Object.assign(clients[2], { ico: "12345678", billing_address: "Vzorová 12\n110 00 Praha 1", billing_email: "faktury@steiger.example.com", hourly_rate: 600, report_lang: "cs", show_work_reports: true });
+  Object.assign(clients[0], { ico: "87654321", dic: "CZ87654321", billing_address: "Lipová 5\n602 00 Brno", hourly_rate: 600, report_lang: "cs" });
   const profiles = [
     { id: "u-admin", full_name: "Administrátorka (demo)", email: "admin@demo.cz", role: "admin", client_id: null, created_at: now.toISOString() },
     { id: "u-client", full_name: "Filip Steiger (demo)", email: "klient@demo.cz", role: "client", client_id: clients[2].id, created_at: now.toISOString() },
   ];
   return {
-    clients, projects, media_plans: plans, posts, post_comments: comments, profiles,
+    clients, projects, media_plans: plans, posts, post_comments: comments, profiles, work_entries: work,
     passwords: { "admin@demo.cz": "demo1234", "klient@demo.cz": "demo1234" },
-    app_settings: { admin_notification_email: "admin@demo.cz", sender_name: "Marketingový portál", reminder_hours: "24" },
+    app_settings: { admin_notification_email: "admin@demo.cz", sender_name: "Marketingový portál", reminder_hours: "24", provider_name: "Andrea Steigerová", provider_email: "an.steigerova@gmail.com", provider_web: "kreativnymarketecka.cz", default_hourly_rate: "600" },
     post_notes: {}, notification_log: [],
   };
 }
 
 function demoApi() {
   let db = JSON.parse(localStorage.getItem(DEMO_KEY) || "null") || seed();
+  db.work_entries ||= []; // starší uložená demo data
   const blobs = new Map(); // velké soubory jen v paměti
   const save = () => { try { localStorage.setItem(DEMO_KEY, JSON.stringify(db)); } catch (e) { console.warn("Demo: úložiště je plné", e); } };
   save();
@@ -178,11 +187,12 @@ function demoApi() {
     media_plans: (r) => projClient(r.project_id) === me()?.client_id,
     posts: (r) => projClient(r.project_id) === me()?.client_id && r.status !== "idea",
     post_comments: (r) => { const p = db.posts.find((x) => x.id === r.post_id); return p && visible.posts(p); },
+    work_entries: (r) => projClient(r.project_id) === me()?.client_id && !!db.clients.find((c) => c.id === me()?.client_id)?.show_work_reports,
   };
   const guard = () => { if (!isAdmin()) throw new Error("Přístup odepřen"); };
   const wait = (v) => new Promise((r) => setTimeout(() => r(v), 60));
   const clone = (x) => JSON.parse(JSON.stringify(x));
-  const cascade = { clients: [["projects", "client_id"], ["profiles", "client_id", "null"]], projects: [["media_plans", "project_id"], ["posts", "project_id"]], posts: [["post_comments", "post_id"]], media_plans: [["posts", "media_plan_id", "null"]] };
+  const cascade = { clients: [["projects", "client_id"], ["profiles", "client_id", "null"]], projects: [["media_plans", "project_id"], ["posts", "project_id"], ["work_entries", "project_id"]], posts: [["post_comments", "post_id"]], media_plans: [["posts", "media_plan_id", "null"]] };
 
   function del(table, id) {
     for (const [t, col, mode] of cascade[table] || []) {
@@ -234,7 +244,11 @@ function demoApi() {
     },
     async remove(table, id) { guard(); del(table, id); save(); return wait(); },
 
-    async getSettings() { guard(); return wait({ ...db.app_settings }); },
+    async getSettings() {
+      const all = { ...db.app_settings };
+      if (isAdmin()) return wait(all);
+      return wait(Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith("provider_")))); // klient vidí jen údaje dodavatelky
+    },
     async setSetting(k, v) { guard(); db.app_settings[k] = v; save(); },
     async getNote(id) { guard(); return db.post_notes[id] || ""; },
     async setNote(id, note) { guard(); db.post_notes[id] = note; save(); },

@@ -3,6 +3,7 @@
 // =====================================================================
 import { api, isDemo } from "./api.js";
 import { MAX_UPLOAD_MB } from "./config.js";
+import { downloadWorkReport } from "./vykaz-export.js";
 import { t, LANG, LOCALE, setLang, applyTheme, getTheme, setTheme, startAutoTranslate } from "./i18n.js";
 
 // ---------------------------------------------------------------------
@@ -66,6 +67,7 @@ const ICONS = {
   image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+  work: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 };
 const brand = () => `<div class="logo"><span class="name">AS</span><span class="sub">Marketingový portál</span></div>`;
@@ -139,12 +141,15 @@ const S = {
   clients: [], projects: [], plans: [], posts: [], profiles: [],
   clientId: localStorage.getItem("mp-client") || "all",
   projectId: localStorage.getItem("mp-project") || "all",
+  work: [], wp: null,
   cal: new Date(), calMode: "month", filters: { status: "", network: "", q: "", when: "upcoming" },
 };
 const clientOf = (projectId) => S.clients.find((c) => c.id === S.projects.find((p) => p.id === projectId)?.client_id);
 const projectById = (id) => S.projects.find((p) => p.id === id);
 const scopedProjects = () => S.projects.filter((p) => (S.clientId === "all" || p.client_id === S.clientId) && (S.projectId === "all" || p.id === S.projectId));
 const scopedPosts = () => { const ids = new Set(scopedProjects().map((p) => p.id)); return S.posts.filter((p) => ids.has(p.project_id)); };
+// Výkazy práce vidí administrátorka vždy, klient jen když mu to povolí
+const canSeeWork = () => S.isAdmin || !!S.clients.find((c) => c.id === S.profile?.client_id)?.show_work_reports;
 const scopedPlans = () => { const ids = new Set(scopedProjects().map((p) => p.id)); return S.plans.filter((p) => ids.has(p.project_id)); };
 
 async function loadData() {
@@ -222,6 +227,7 @@ const NAV = [
   ["posts", "Příspěvky"],
   ["plans", "Mediaplány"],
   ["projects", "Projekty"],
+  ["work", "Výkazy"],
   ["clients", "Klienti", true],
   ["settings", "Nastavení"],
 ];
@@ -229,7 +235,7 @@ const TABS = ["dashboard", "calendar", "posts", "plans"];
 
 function renderShell() {
   const p = S.profile;
-  const navItems = NAV.filter((n) => !n[2] || S.isAdmin);
+  const navItems = NAV.filter((n) => (!n[2] || S.isAdmin) && (n[0] !== "work" || canSeeWork()));
   $("#root").innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
@@ -301,8 +307,9 @@ async function route() {
   const v = $("#view");
   if (!v) return;
   if (S.lastHash !== location.hash) { S.lastHash = location.hash; window.scrollTo(0, 0); }
-  const views = { dashboard: viewDashboard, calendar: viewCalendar, posts: viewPosts, plans: arg ? () => viewPlanDetail(arg) : viewPlans, projects: viewProjects, clients: viewClients, settings: viewSettings };
+  const views = { dashboard: viewDashboard, calendar: viewCalendar, posts: viewPosts, plans: arg ? () => viewPlanDetail(arg) : viewPlans, projects: viewProjects, work: viewWork, clients: viewClients, settings: viewSettings };
   if (view === "clients" && !S.isAdmin) return (location.hash = "#/dashboard");
+  if (view === "work" && !canSeeWork()) return (location.hash = "#/dashboard");
   await (views[view] || viewDashboard)(v);
   hydrateMedia(v);
 }
@@ -862,9 +869,13 @@ function viewProjects(v) {
       ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
       <div class="small" style="margin-top:8px">${fmtDate(p.start_date)} – ${fmtDate(p.end_date)} · ${fmtMoney(p.budget)}</div>
       <div class="small muted" style="margin-top:4px">${t("{a} mediaplánů · {b} příspěvků", { a: plans.length, b: posts.length })}</div>
-      <div class="row" style="margin-top:10px"><button class="btn sm" data-open="${p.id}">Zobrazit obsah</button></div></div>`;
+      <div class="row" style="margin-top:10px"><button class="btn sm" data-open="${p.id}">Zobrazit obsah</button>
+        ${canSeeWork() ? `<button class="btn sm" data-workof="${p.id}">${icon("work", "sm")} Výkazy</button>` : ""}
+        ${S.isAdmin ? `<button class="btn sm" data-addwork="${p.id}">${icon("plus", "sm")} Vykázat práci</button>` : ""}</div></div>`;
   }).join("")}</div>` : `<div class="card empty"><div class="big">${icon("projects")}</div>Zatím žádné projekty.</div>`}`;
   $$("[data-open]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const p = projectById(b.dataset.open); setScope(p.client_id, p.id); location.hash = "#/calendar"; }));
+  $$("[data-workof]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const p = projectById(b.dataset.workof); setScope(p.client_id, p.id); location.hash = "#/work"; }));
+  $$("[data-addwork]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); workModal(null, { project_id: b.dataset.addwork }); }));
   if (S.isAdmin) $$("[data-proj]", v).forEach((el) => (el.onclick = () => projectModal(projectById(el.dataset.proj))));
   $("#newProj") && ($("#newProj").onclick = () => projectModal(null));
 }
@@ -881,13 +892,14 @@ function projectModal(p) {
       <label class="field">Začátek<input type="date" name="start_date" value="${d.start_date || ""}"></label>
       <label class="field">Konec<input type="date" name="end_date" value="${d.end_date || ""}"></label>
       <label class="field">Rozpočet (Kč)<input type="number" name="budget" min="0" step="100" value="${d.budget ?? ""}"></label>
+      <label class="field">Hodinová sazba (Kč/h)<input type="number" name="hourly_rate" min="0" step="10" value="${d.hourly_rate ?? ""}" placeholder="${esc(t("jako u klienta"))}"></label>
       <label class="field full">Popis<textarea name="description" rows="3">${esc(d.description || "")}</textarea></label></form>`,
     footer: `${isNew ? "" : `<button class="btn danger" id="delProj">Smazat</button>`}<div class="spacer"></div><button class="btn" data-close>Zrušit</button><button class="btn primary" form="projForm">Uložit</button>`,
   });
   $("#projForm", m.el).onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
-    const row = { name: fd.get("name"), client_id: fd.get("client_id"), status: fd.get("status"), start_date: fd.get("start_date") || null, end_date: fd.get("end_date") || null, budget: fd.get("budget") ? Number(fd.get("budget")) : null, description: fd.get("description") };
+    const row = { name: fd.get("name"), client_id: fd.get("client_id"), status: fd.get("status"), start_date: fd.get("start_date") || null, end_date: fd.get("end_date") || null, budget: fd.get("budget") ? Number(fd.get("budget")) : null, hourly_rate: fd.get("hourly_rate") ? Number(fd.get("hourly_rate")) : null, description: fd.get("description") };
     await guarded(() => (isNew ? api.insert("projects", row) : api.update("projects", p.id, row)), "Projekt uložen");
     m.close(); refresh();
   };
@@ -896,6 +908,148 @@ function projectModal(p) {
     await guarded(() => api.remove("projects", p.id), "Projekt smazán");
     if (S.projectId === p.id) setScope(S.clientId, "all");
     m.close(); refresh();
+  });
+}
+
+// ---------------------------------------------------------------------
+//  Výkazy práce
+// ---------------------------------------------------------------------
+const PERIODS = { this: "Tento měsíc", last: "Minulý měsíc", year: "Letošní rok", lastyear: "Loňský rok", custom: "Vlastní období" };
+function periodRange(preset) {
+  const n = new Date(), y = n.getFullYear(), m = n.getMonth();
+  const r = (a, b) => ({ from: dayKey(a), to: dayKey(b) });
+  if (preset === "last") return r(new Date(y, m - 1, 1), new Date(y, m, 0));
+  if (preset === "year") return r(new Date(y, 0, 1), new Date(y, 11, 31));
+  if (preset === "lastyear") return r(new Date(y - 1, 0, 1), new Date(y - 1, 11, 31));
+  return r(new Date(y, m, 1), new Date(y, m + 1, 0));
+}
+const fmtHours = (h) => Number(h || 0).toLocaleString(LOCALE, { maximumFractionDigits: 2 }) + " h";
+const entryAmount = (e) => (e.rate === null || e.rate === undefined || e.rate === "" ? null : Math.round(Number(e.hours) * Number(e.rate) * 100) / 100);
+const sumWork = (list) => ({ hours: list.reduce((a, e) => a + Number(e.hours || 0), 0), amount: list.reduce((a, e) => a + (entryAmount(e) || 0), 0) });
+async function defaultRate(projectId) {
+  const p = projectById(projectId), c = S.clients.find((x) => x.id === p?.client_id);
+  if (p?.hourly_rate != null) return p.hourly_rate;
+  if (c?.hourly_rate != null) return c.hourly_rate;
+  if (S.defaultRate === undefined) S.defaultRate = (await api.getSettings().catch(() => ({}))).default_hourly_rate || "";
+  return S.defaultRate;
+}
+async function loadWork() { S.work = await api.list("work_entries", { order: ["work_date"] }); }
+// Záznamy ve zvoleném období a rozsahu (klient / projekt nahoře), seskupené klient -> projekt
+function workGroups() {
+  const projIds = new Set(scopedProjects().map((p) => p.id));
+  const list = S.work.filter((e) => projIds.has(e.project_id) && e.work_date >= S.wp.from && e.work_date <= S.wp.to)
+    .sort((a, b) => (a.work_date < b.work_date ? -1 : a.work_date > b.work_date ? 1 : (a.created_at || "") < (b.created_at || "") ? -1 : 1));
+  const out = [];
+  for (const c of S.clients) {
+    const projects = S.projects.filter((p) => p.client_id === c.id && projIds.has(p.id))
+      .map((p) => ({ project: p, entries: list.filter((e) => e.project_id === p.id) })).filter((g) => g.entries.length);
+    if (projects.length) out.push({ client: c, projects });
+  }
+  return { list, out };
+}
+
+async function viewWork(v) {
+  if (!S.wp) S.wp = { preset: "this", ...periodRange("this") };
+  v.innerHTML = `<div class="page-head"><h1>Výkazy práce</h1><div class="spacer"></div>
+      ${S.isAdmin ? `<button class="btn primary" id="newWork">${icon("plus", "sm")} Vykázat práci</button>` : ""}</div>
+    <div class="card" style="margin-bottom:16px">
+      <div class="row filters work-filters">
+        <select class="inline" id="wpPreset" aria-label="Období">${options(PERIODS, S.wp.preset)}</select>
+        <label class="wp-date"><span>Od</span><input type="date" id="wpFrom" value="${S.wp.from}"></label>
+        <label class="wp-date"><span>Do</span><input type="date" id="wpTo" value="${S.wp.to}"></label>
+      </div>
+      <div class="work-sum" id="workSum"></div>
+    </div>
+    <div id="workList"><div class="empty">Načítám…</div></div>`;
+  const draw = () => {
+    const { list, out } = workGroups();
+    const tot = sumWork(list);
+    $("#workSum").innerHTML = `<div><span class="muted small">Odpracováno</span><b>${fmtHours(tot.hours)}</b></div><div><span class="muted small">K fakturaci</span><b>${fmtMoney(Math.round(tot.amount))}</b></div><div><span class="muted small">Záznamů</span><b>${list.length}</b></div>`;
+    $("#workList").innerHTML = out.length ? out.map(({ client: c, projects }) => {
+      const ct = sumWork(projects.flatMap((g) => g.entries));
+      return `<div class="card work-client">
+        <div class="row work-client-h"><h3 style="margin:0"><span class="color-dot" style="background:${c.color}"></span> ${esc(c.name)}</h3><div class="spacer"></div>
+          <span class="small muted">${fmtHours(ct.hours)} · <b class="nowrap">${fmtMoney(Math.round(ct.amount))}</b></span>
+          <button class="btn" data-export="${c.id}">${icon("download", "sm")} Export do Excelu</button></div>
+        ${projects.map((g) => { const pt = sumWork(g.entries); return `<div class="work-proj">
+          <div class="row work-proj-h"><b>${esc(g.project.name)}</b><div class="spacer"></div><span class="small muted">${fmtHours(pt.hours)} · ${fmtMoney(Math.round(pt.amount))}</span></div>
+          <table class="t work"><thead><tr><th>Datum</th><th>Popis práce</th><th class="num">Hodiny</th><th class="num">Sazba</th><th class="num">Částka</th></tr></thead><tbody>
+          ${g.entries.map((e) => `<tr class="${S.isAdmin ? "click" : ""}" data-work="${e.id}"><td class="w-date">${fmtDate(e.work_date)}</td><td class="w-desc">${esc(e.description).replace(/\n/g, "<br>")}</td>
+            <td class="num w-h">${fmtHours(e.hours)}</td><td class="num w-rate muted">${e.rate != null && e.rate !== "" ? fmtMoney(e.rate) : "—"}</td><td class="num w-amt">${entryAmount(e) != null ? fmtMoney(entryAmount(e)) : "—"}</td></tr>`).join("")}
+          </tbody></table></div>`; }).join("")}
+      </div>`;
+    }).join("") : `<div class="card empty"><div class="big">${icon("work")}</div>V tomto období není vykázaná žádná práce.${S.isAdmin ? `<div style="margin-top:12px"><button class="btn primary" id="emptyAdd">${icon("plus", "sm")} Vykázat práci</button></div>` : ""}</div>`;
+    if (S.isAdmin) $$("[data-work]", v).forEach((el) => (el.onclick = () => workModal(S.work.find((x) => x.id === el.dataset.work))));
+    $("#emptyAdd") && ($("#emptyAdd").onclick = () => workModal(null));
+    $$("[data-export]", v).forEach((b) => (b.onclick = () => exportWork(b.dataset.export, b)));
+  };
+  $("#wpPreset").onchange = (e) => {
+    S.wp.preset = e.target.value;
+    if (S.wp.preset !== "custom") Object.assign(S.wp, periodRange(S.wp.preset));
+    $("#wpFrom").value = S.wp.from; $("#wpTo").value = S.wp.to; draw();
+  };
+  const onDate = () => {
+    const f = $("#wpFrom").value, to = $("#wpTo").value;
+    if (!f || !to) return;
+    Object.assign(S.wp, { preset: "custom", from: f <= to ? f : to, to: f <= to ? to : f });
+    $("#wpPreset").value = "custom"; draw();
+  };
+  $("#wpFrom").onchange = onDate; $("#wpTo").onchange = onDate;
+  $("#newWork") && ($("#newWork").onclick = () => workModal(null));
+  try { await loadWork(); } catch (e) { $("#workList").innerHTML = `<div class="card empty">${esc(t("Výkazy se nepodařilo načíst: ") + e.message)}</div>`; return; }
+  draw();
+}
+
+async function exportWork(clientId, btn) {
+  const { out } = workGroups();
+  const grp = out.find((x) => x.client.id === clientId);
+  if (!grp) return toast("V tomto období není vykázaná žádná práce.", "err");
+  btn && (btn.disabled = true);
+  try {
+    const provider = await api.getSettings().catch(() => ({}));
+    await guarded(() => downloadWorkReport({ client: grp.client, provider, from: S.wp.from, to: S.wp.to, groups: grp.projects }), "Výkaz byl stažen");
+  } finally { btn && (btn.disabled = false); }
+}
+
+async function workModal(entry, preset = {}) {
+  const projs = S.projects.filter((p) => S.clientId === "all" || p.client_id === S.clientId || p.id === (entry?.project_id || preset.project_id));
+  if (!projs.length) return toast("Nejprve vytvořte projekt.", "err");
+  const isNew = !entry;
+  const pid = entry?.project_id || preset.project_id || (S.projectId !== "all" ? S.projectId : projs[0].id);
+  const d = entry || { project_id: pid, work_date: dayKey(new Date()), hours: "", rate: await defaultRate(pid), description: "" };
+  const m = openModal({
+    title: isNew ? "Vykázat práci" : "Upravit záznam",
+    body: `<form id="workForm" class="form-grid">
+      <label class="field full">Projekt<select name="project_id">${projs.map((p) => `<option value="${p.id}" ${p.id === d.project_id ? "selected" : ""}>${esc(S.clients.find((c) => c.id === p.client_id)?.name || "")} – ${esc(p.name)}</option>`).join("")}</select></label>
+      <label class="field">Datum<input type="date" name="work_date" required value="${d.work_date}"></label>
+      <label class="field">Hodiny<input type="number" name="hours" required min="0.25" step="0.25" inputmode="decimal" value="${d.hours}" placeholder="1,5"></label>
+      <label class="field full">Popis práce<textarea name="description" rows="3" required placeholder="${esc(t("Co jste dělala, např. příprava grafiky k příspěvkům"))}">${esc(d.description)}</textarea></label>
+      <label class="field">Sazba (Kč/h)<span class="hint">Prázdné = bez ocenění</span><input type="number" name="rate" min="0" step="10" value="${d.rate ?? ""}"></label>
+      <div class="field"><span>Částka</span><b id="workAmt" class="work-amt">—</b></div></form>`,
+    footer: `${isNew ? "" : `<button class="btn danger" id="delWork">Smazat</button>`}<div class="spacer"></div><button class="btn" data-close>Zrušit</button>
+      ${isNew ? `<button class="btn" id="saveMore">Uložit a další</button>` : ""}<button class="btn primary" form="workForm">Uložit</button>`,
+  });
+  const f = $("#workForm", m.el);
+  let rateTouched = !isNew;
+  const calc = () => { const h = Number(f.hours.value), r = f.rate.value; $("#workAmt", m.el).textContent = h && r !== "" ? fmtMoney(Math.round(h * Number(r) * 100) / 100) : "—"; };
+  f.hours.oninput = calc;
+  f.rate.oninput = () => { rateTouched = true; calc(); };
+  f.project_id.onchange = async () => { if (!rateTouched) { f.rate.value = (await defaultRate(f.project_id.value)) ?? ""; calc(); } };
+  calc();
+  const save = async (more) => {
+    if (!f.reportValidity()) return;
+    const row = { project_id: f.project_id.value, work_date: f.work_date.value, hours: Number(f.hours.value), rate: f.rate.value === "" ? null : Number(f.rate.value), description: f.description.value.trim() };
+    await guarded(() => (isNew ? api.insert("work_entries", row) : api.update("work_entries", entry.id, row)), "Práce vykázána");
+    await loadWork().catch(() => {});
+    if (location.hash.startsWith("#/work")) route();
+    if (more) { f.description.value = ""; f.hours.value = ""; calc(); f.hours.focus(); } else m.close();
+  };
+  f.onsubmit = (e) => { e.preventDefault(); save(false); };
+  $("#saveMore", m.el) && ($("#saveMore", m.el).onclick = () => save(true));
+  $("#delWork", m.el) && ($("#delWork", m.el).onclick = async () => {
+    if (!(await confirmDialog("Smazat tento záznam práce?"))) return;
+    await guarded(() => api.remove("work_entries", entry.id), "Záznam smazán");
+    m.close(); await loadWork().catch(() => {}); route();
   });
 }
 
@@ -937,6 +1091,16 @@ function clientModal(c) {
         <label class="check full"><input type="checkbox" name="notify_new_post" ${d.notify_new_post ? "checked" : ""}> Nový příspěvek ke schválení</label>
         <label class="check full"><input type="checkbox" name="notify_status_change" ${d.notify_status_change ? "checked" : ""}> Změna stavu příspěvku a nové komentáře</label>
         <label class="check full"><input type="checkbox" name="notify_reminder" ${d.notify_reminder ? "checked" : ""}> Připomínka před publikací</label>
+        <h3 class="full" style="margin:8px 0 0">${icon("work", "sm")} Fakturace a výkaz práce</h3>
+        <span class="hint full" style="margin-top:-8px">Tyto údaje se objeví v hlavičce výkazu práce v Excelu.</span>
+        <label class="field">IČO<input name="ico" value="${esc(d.ico || "")}"></label>
+        <label class="field">DIČ<input name="dic" value="${esc(d.dic || "")}"></label>
+        <label class="field full">Fakturační adresa<textarea name="billing_address" rows="2" placeholder="${esc(t("Ulice a číslo, PSČ a město"))}">${esc(d.billing_address || "")}</textarea></label>
+        <label class="field">Fakturační e-mail<input type="email" name="billing_email" value="${esc(d.billing_email || "")}"></label>
+        <label class="field">Hodinová sazba (Kč/h)<input type="number" name="hourly_rate" min="0" step="10" value="${d.hourly_rate ?? ""}"></label>
+        <label class="field">Jazyk výkazu<select name="report_lang">${[["cs", "Čeština"], ["de", "Deutsch"]].map(([k, l]) => `<option value="${k}" ${(d.report_lang || "cs") === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label class="field full">Poznámka pod výkazem<span class="hint">Např. splatnost nebo číslo objednávky.</span><textarea name="report_note" rows="2">${esc(d.report_note || "")}</textarea></label>
+        <label class="check full"><input type="checkbox" name="show_work_reports" ${d.show_work_reports ? "checked" : ""}> Klient vidí své výkazy práce v portálu</label>
       </form>
       <div>
         <h3>${icon("key", "sm")} Přístupy do portálu</h3>
@@ -974,7 +1138,8 @@ function clientModal(c) {
     e.preventDefault();
     if ($("#emailIn", m.el).value.trim()) addMail();
     const fd = new FormData(e.target);
-    const row = { name: fd.get("name"), company: fd.get("company"), contact_person: fd.get("contact_person"), phone: fd.get("phone"), color: fd.get("color"), notes: fd.get("notes"), notification_emails: d.notification_emails, notify_new_post: !!fd.get("notify_new_post"), notify_status_change: !!fd.get("notify_status_change"), notify_reminder: !!fd.get("notify_reminder") };
+    const row = { name: fd.get("name"), company: fd.get("company"), contact_person: fd.get("contact_person"), phone: fd.get("phone"), color: fd.get("color"), notes: fd.get("notes"), notification_emails: d.notification_emails, notify_new_post: !!fd.get("notify_new_post"), notify_status_change: !!fd.get("notify_status_change"), notify_reminder: !!fd.get("notify_reminder"),
+      ico: fd.get("ico").trim(), dic: fd.get("dic").trim(), billing_address: fd.get("billing_address").trim(), billing_email: fd.get("billing_email").trim(), hourly_rate: fd.get("hourly_rate") ? Number(fd.get("hourly_rate")) : null, report_lang: fd.get("report_lang"), report_note: fd.get("report_note").trim(), show_work_reports: !!fd.get("show_work_reports") };
     const r = await guarded(() => (isNew ? api.insert("clients", row) : api.update("clients", c.id, row)), "Klient uložen");
     m.close(); await refresh();
     if (isNew) clientModal(S.clients.find((x) => x.id === r.id));
@@ -1058,6 +1223,21 @@ async function viewSettings(v) {
       ${appearanceCard()}
     </div>
   </div>
+  <form class="card form-grid" id="provForm" style="margin-top:16px">
+    <h3 class="full" style="margin-bottom:0">${icon("work", "sm")} Moje fakturační údaje</h3>
+    <span class="hint full" style="margin-top:-6px">Objeví se v hlavičce každého výkazu práce jako dodavatel.</span>
+    <label class="field">Jméno / firma<input name="provider_name" value="${esc(st.provider_name || "")}"></label>
+    <label class="field">E-mail<input type="email" name="provider_email" value="${esc(st.provider_email || "")}"></label>
+    <label class="field">IČO<input name="provider_ico" value="${esc(st.provider_ico || "")}"></label>
+    <label class="field">DIČ<input name="provider_dic" value="${esc(st.provider_dic || "")}"></label>
+    <label class="field full">Adresa<textarea name="provider_address" rows="2" placeholder="${esc(t("Ulice a číslo, PSČ a město"))}">${esc(st.provider_address || "")}</textarea></label>
+    <label class="field">Telefon<input name="provider_phone" value="${esc(st.provider_phone || "")}"></label>
+    <label class="field">Web<input name="provider_web" value="${esc(st.provider_web || "")}"></label>
+    <label class="field">Bankovní účet<input name="provider_bank" value="${esc(st.provider_bank || "")}" placeholder="123456789/0100"></label>
+    <label class="field">Výchozí hodinová sazba (Kč/h)<input type="number" min="0" step="10" name="default_hourly_rate" value="${esc(st.default_hourly_rate || "")}"></label>
+    <label class="field full">Poznámka pod výkazem<span class="hint">Např. „Nejsem plátce DPH.“ – platí pro všechny klienty.</span><textarea name="provider_vat_note" rows="2">${esc(st.provider_vat_note || "")}</textarea></label>
+    <div class="full"><button class="btn primary">Uložit fakturační údaje</button></div>
+  </form>
   <div class="card" style="margin-top:16px"><h3>Historie odeslaných e-mailů</h3>
     ${log.length ? `<div class="table-wrap"><table class="t cards"><thead><tr><th>Čas</th><th>Typ</th><th>Příjemci</th><th>Výsledek</th></tr></thead><tbody>
     ${log.map((l) => `<tr><td class="small c-main">${fmtDT(l.created_at)}</td><td data-label="Typ">${esc({ new: "Ke schválení", status: "Změna stavu", "client-status": "Reakce klienta", comment: "Komentář", reminder: "Připomínka" }[l.kind] || l.kind)}</td><td class="small" data-label="Příjemci"><div style="overflow-wrap:anywhere">${(l.recipients || []).map(esc).join(", ")}</div></td><td data-label="Výsledek"><div>${l.ok ? `<span class="badge st-approved">Odesláno</span>` : `<span class="badge st-rejected">Chyba</span>`} <span class="small muted">${esc(l.error || "")}</span></div></td></tr>`).join("")}
@@ -1068,6 +1248,12 @@ async function viewSettings(v) {
     e.preventDefault();
     const fd = new FormData(e.target);
     await guarded(async () => { for (const k of ["admin_notification_email", "sender_name", "reminder_hours"]) await api.setSetting(k, String(fd.get(k)).trim()); }, "Nastavení uloženo");
+  };
+  $("#provForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    await guarded(async () => { for (const [k, val] of fd.entries()) await api.setSetting(k, String(val).trim()); }, "Fakturační údaje uloženy");
+    S.defaultRate = undefined;
   };
 }
 
