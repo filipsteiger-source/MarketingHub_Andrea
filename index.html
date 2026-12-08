@@ -14,11 +14,17 @@
   <meta name="claude:search" content="Webový portál pro správu marketingových kampaní na sociálních sítích. Administrátorka v něm vede klienty, projekty, mediaplány a obsahový kalendář příspěvků s fotkami a videi, klienti příspěvky schvalují a komentují. Připomíná plánovač obsahu a schvalovací nástroj typu social media planner.">
   <meta name="robots" content="noindex">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%235146e5'/><text x='50' y='68' font-size='56' text-anchor='middle' fill='white'>✦</text></svg>">
-  <link rel="stylesheet" href="css/styles.css?v=2">
+  <script>
+    // Tmavý/světlý vzhled nastavit hned, aby stránka neproblikla
+    (function () { try { var th = localStorage.getItem("mp-theme") || "light";
+      var dark = th === "dark" || (th === "auto" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dark ? "dark" : "light"; } catch (e) {} })();
+  </script>
+  <link rel="stylesheet" href="css/styles.css?v=3">
 </head>
 <body>
   <div id="root"><div class="login-wrap"><div class="muted">Načítám…</div></div></div>
   <div id="toasts" aria-live="polite"></div>
-  <script type="module" src="js/app.js?v=2"></script>
+  <script type="module" src="js/app.js?v=3"></script>
 </body>
 </html>
