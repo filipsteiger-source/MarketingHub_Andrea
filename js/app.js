@@ -42,7 +42,34 @@ const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); r
 const statusBadge = (s) => `<span class="badge st-${s}">${STATUSES[s] || s}</span>`;
 const netBadge = (n) => `<span class="net"><i style="background:${NETWORKS[n]?.color || "#999"}"></i>${NETWORKS[n]?.label || n}</span>`;
 const options = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(typeof v === "object" ? v.label : v)}</option>`).join("");
-const initials = (s) => String(s || "?").split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+const ICONS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="17" rx="2.5"/><path d="M16 2.5v4M8 2.5v4M3 10h18"/>',
+  posts: '<path d="M14 2.5H6.5a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8z"/><path d="M14 2.5V8h5.5M15.5 13h-7M15.5 17h-7"/>',
+  plans: '<path d="m12 2.5 9.5 4.75L12 12 2.5 7.25z"/><path d="m2.5 16.75 9.5 4.75 9.5-4.75M2.5 12 12 16.75 21.5 12"/>',
+  projects: '<circle cx="12" cy="12" r="9.5"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="1.5"/>',
+  clients: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  more: '<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/>',
+  key: '<circle cx="7.5" cy="15.5" r="5"/><path d="m21 2-9.6 9.6M15.5 7.5l3 3L22 7l-3-3"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  download: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/>',
+  upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  clock: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+};
+const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
+const mobileMQ = matchMedia("(max-width: 860px)");
+const isMobile = () => mobileMQ.matches;
+const initials = (s) => (String(s || "?").split(/\s+/).map((w) => w.match(/[\p{L}\d]/u)?.[0]).filter(Boolean).slice(0, 2).join("") || "?").toUpperCase();
 
 function toast(msg, type = "") {
   const el = document.createElement("div");
@@ -60,15 +87,20 @@ function openModal({ title, body, footer = "", wide = false, onClose }) {
   const bg = document.createElement("div");
   bg.className = "modal-bg";
   bg.innerHTML = `<div class="modal ${wide ? "wide" : ""}" role="dialog" aria-modal="true">
-    <div class="modal-h"><h2>${title}</h2><div class="spacer"></div><button class="btn ghost sm" data-close aria-label="Zavřít">✕</button></div>
+    <div class="modal-h"><h2>${title}</h2><div class="spacer"></div><button class="btn ghost icon" data-close aria-label="Zavřít">${icon("x")}</button></div>
     <div class="modal-b">${body}</div>${footer ? `<div class="modal-f">${footer}</div>` : ""}</div>`;
-  const close = () => { bg.remove(); document.removeEventListener("keydown", onKey); onClose?.(); };
+  const close = () => {
+    bg.remove(); document.removeEventListener("keydown", onKey);
+    if (!$(".modal-bg")) document.body.classList.remove("modal-open");
+    onClose?.();
+  };
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   bg.addEventListener("mousedown", (e) => { if (e.target === bg) close(); });
   $$("[data-close]", bg).forEach((b) => b.addEventListener("click", close));
   document.body.append(bg);
-  setTimeout(() => $("input:not([type=checkbox]),textarea,select", $(".modal-b", bg))?.focus(), 30);
+  document.body.classList.add("modal-open");
+  if (!isMobile()) setTimeout(() => $("input:not([type=checkbox]),textarea,select", $(".modal-b", bg))?.focus(), 30);
   return { el: bg, close };
 }
 function confirmDialog(text, okLabel = "Smazat") {
@@ -181,40 +213,55 @@ function passwordModal(title = "Změna hesla") {
 //  Rozvržení
 // ---------------------------------------------------------------------
 const NAV = [
-  ["dashboard", "📊", "Přehled"],
-  ["calendar", "📅", "Kalendář"],
-  ["posts", "📝", "Příspěvky"],
-  ["plans", "🗂️", "Mediaplány"],
-  ["projects", "🎯", "Projekty"],
-  ["clients", "👥", "Klienti", true],
-  ["settings", "⚙️", "Nastavení"],
+  ["dashboard", "Přehled"],
+  ["calendar", "Kalendář"],
+  ["posts", "Příspěvky"],
+  ["plans", "Mediaplány"],
+  ["projects", "Projekty"],
+  ["clients", "Klienti", true],
+  ["settings", "Nastavení"],
 ];
+const TABS = ["dashboard", "calendar", "posts", "plans"];
 
 function renderShell() {
   const p = S.profile;
+  const navItems = NAV.filter((n) => !n[2] || S.isAdmin);
   $("#root").innerHTML = `
   <div class="app">
     <aside class="sidebar" id="sidebar">
       <div class="logo"><div class="mark">✦</div>Marketingový portál</div>
-      <nav class="nav">${NAV.filter((n) => !n[3] || S.isAdmin).map(([id, ico, label]) => `<a href="#/${id}" data-nav="${id}"><span class="ico">${ico}</span>${label}</a>`).join("")}</nav>
-      <div class="foot"><b>${esc(p.full_name || p.email)}</b>${S.isAdmin ? "Administrátor" : "Klient"}
-        <div class="row" style="margin-top:8px;gap:6px"><button class="btn sm" id="btnPw">Heslo</button><button class="btn sm" id="btnLogout">Odhlásit</button></div></div>
+      <nav class="nav">${navItems.map(([id, label]) => `<a href="#/${id}" data-nav="${id}">${icon(id)}${label}</a>`).join("")}</nav>
+      <div class="foot">
+        <div class="avatar">${esc(initials(p.full_name || p.email))}</div>
+        <div class="who"><b>${esc(p.full_name || p.email)}</b>${S.isAdmin ? "Administrátorka" : "Klient"}</div>
+        <button class="btn ghost icon sm" id="btnPw" title="Změnit heslo" aria-label="Změnit heslo">${icon("key", "sm")}</button>
+        <button class="btn ghost icon sm" id="btnLogout" title="Odhlásit" aria-label="Odhlásit">${icon("logout", "sm")}</button>
+      </div>
     </aside>
+    <div class="backdrop" id="backdrop"></div>
     <div class="main">
       ${isDemo ? `<div class="demo-banner">DEMO režim – data jsou uložena jen v tomto prohlížeči a e-maily se neodesílají. <a href="#" id="resetDemo">Obnovit ukázková data</a></div>` : ""}
       <header class="topbar">
-        <button class="btn ghost menu-btn" id="menuBtn" aria-label="Menu">☰</button>
+        <div class="logo mlogo"><div class="mark">✦</div></div>
         <div class="switcher" id="switcher"></div>
         <div class="spacer"></div>
-        ${S.isAdmin ? `<button class="btn primary" id="quickPost">＋ Nový příspěvek</button>` : ""}
+        ${S.isAdmin ? `<button class="btn primary" id="quickPost">${icon("plus", "sm")} Nový příspěvek</button>` : ""}
       </header>
       <main class="content" id="view"></main>
     </div>
+    <nav class="tabbar" aria-label="Hlavní menu">
+      ${TABS.map((id) => `<a href="#/${id}" data-nav="${id}">${icon(id)}<span>${NAV.find((n) => n[0] === id)[1]}</span></a>`).join("")}
+      <button id="menuBtn" aria-label="Další volby">${icon("more")}<span>Více</span></button>
+    </nav>
+    ${S.isAdmin ? `<button class="fab" id="fab" aria-label="Nový příspěvek">${icon("plus")}</button>` : ""}
   </div>`;
+  const setMenu = (open) => { $("#sidebar").classList.toggle("open", open); $("#backdrop").classList.toggle("open", open); };
   $("#btnLogout").onclick = async () => { await api.signOut(); location.hash = ""; boot(); };
-  $("#btnPw").onclick = () => passwordModal();
-  $("#menuBtn").onclick = () => $("#sidebar").classList.toggle("open");
+  $("#btnPw").onclick = () => { setMenu(false); passwordModal(); };
+  $("#menuBtn").onclick = () => setMenu(!$("#sidebar").classList.contains("open"));
+  $("#backdrop").onclick = () => setMenu(false);
   $("#quickPost") && ($("#quickPost").onclick = () => postModal(null));
+  $("#fab") && ($("#fab").onclick = () => postModal(null, S.calSel && location.hash.startsWith("#/calendar") ? { date: S.calSel } : {}));
   $("#resetDemo") && ($("#resetDemo").onclick = (e) => { e.preventDefault(); api.resetDemo(); location.reload(); });
   renderSwitcher();
 }
@@ -245,13 +292,18 @@ async function route() {
   const [, view = "dashboard", arg] = (location.hash || "#/dashboard").split("/");
   $$("[data-nav]").forEach((a) => a.classList.toggle("active", a.dataset.nav === view));
   $("#sidebar")?.classList.remove("open");
+  $("#backdrop")?.classList.remove("open");
+  if (view !== "calendar") S.calSel = null;
   const v = $("#view");
   if (!v) return;
+  if (S.lastHash !== location.hash) { S.lastHash = location.hash; window.scrollTo(0, 0); }
   const views = { dashboard: viewDashboard, calendar: viewCalendar, posts: viewPosts, plans: arg ? () => viewPlanDetail(arg) : viewPlans, projects: viewProjects, clients: viewClients, settings: viewSettings };
   if (view === "clients" && !S.isAdmin) return (location.hash = "#/dashboard");
   await (views[view] || viewDashboard)(v);
   hydrateMedia(v);
 }
+// Při přechodu mezi mobilem a počítačem překreslit (kalendář má jiné rozvržení)
+mobileMQ.addEventListener?.("change", () => { if ($("#view") && location.hash.startsWith("#/calendar")) route(); });
 async function refresh() { await loadData(); renderSwitcher(); await route(); }
 
 // ---------------------------------------------------------------------
@@ -291,22 +343,22 @@ function viewDashboard(v) {
 
   v.innerHTML = `
   <div class="page-head"><div><h1>${greet}, ${esc((S.profile.full_name || "").split(" ")[0])}</h1>
-    <div class="muted">${client ? esc(client.name) : S.isAdmin ? "Přehled všech klientů" : ""} · ${now.toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" })}</div></div></div>
-  ${!S.isAdmin && review.length ? `<div class="card" style="border-color:#f3d27a;background:#fffbea;margin-bottom:16px"><h3>⏳ Čeká na vaše schválení (${review.length})</h3>${timeline(review)}</div>` : ""}
+    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? "Přehled všech klientů" : ""} · ${now.toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" })}</div></div></div>
+  ${!S.isAdmin && review.length ? `<div class="card note" style="margin-bottom:16px"><h3>${icon("clock")} Čeká na vaše schválení (${review.length})</h3>${timeline(review)}</div>` : ""}
   <div class="grid grid-4" style="margin-bottom:16px">
-    <div class="card stat"><span class="ico">📅</span><span class="num">${thisWeek.length}</span><span class="lbl">Příspěvků tento týden</span></div>
-    <div class="card stat"><span class="ico">⏳</span><span class="num">${review.length}</span><span class="lbl">Ke schválení</span></div>
-    <div class="card stat"><span class="ico">✅</span><span class="num">${publishedMonth.length}</span><span class="lbl">Publikováno tento měsíc</span></div>
-    <div class="card stat"><span class="ico">🎯</span><span class="num">${scopedProjects().filter((p) => p.status === "active").length}</span><span class="lbl">Aktivních projektů</span></div>
+    <div class="card stat"><span class="ico">${icon("calendar", "sm")}</span><span class="num">${thisWeek.length}</span><span class="lbl">Příspěvků tento týden</span></div>
+    <div class="card stat"><span class="ico amber">${icon("clock", "sm")}</span><span class="num">${review.length}</span><span class="lbl">Ke schválení</span></div>
+    <div class="card stat"><span class="ico green">${icon("check", "sm")}</span><span class="num">${publishedMonth.length}</span><span class="lbl">Publikováno tento měsíc</span></div>
+    <div class="card stat"><span class="ico blue">${icon("projects", "sm")}</span><span class="num">${scopedProjects().filter((p) => p.status === "active").length}</span><span class="lbl">Aktivních projektů</span></div>
   </div>
   <div class="grid grid-2">
     <div class="card"><div class="row"><h3>Nadcházející příspěvky</h3><div class="spacer"></div><a href="#/calendar" class="small">Kalendář →</a></div>${timeline(upcoming, "Žádné naplánované příspěvky")}</div>
     <div class="grid" style="align-content:start">
       <div class="card"><h3>Sítě – tento měsíc</h3>${byNet.length ? `<div class="bars">${byNet.map(([n, c]) => `<div class="bar-row"><span>${NETWORKS[n].label}</span><div class="bar"><i style="width:${(c / max) * 100}%;background:${NETWORKS[n].color}"></i></div><b>${c}</b></div>`).join("")}</div>` : `<div class="empty">Tento měsíc zatím nic</div>`}</div>
-      <div class="card"><h3>Stav příspěvků</h3><div class="row">${byStatus.map(([s, c]) => `${statusBadge(s)}<b style="margin-right:8px">${c}</b>`).join("") || `<span class="muted">Zatím žádné příspěvky</span>`}</div></div>
+      <div class="card"><h3>Stav příspěvků</h3><div class="status-list">${byStatus.map(([s, c]) => `<span class="it">${statusBadge(s)}<b>${c}</b></span>`).join("") || `<span class="muted">Zatím žádné příspěvky</span>`}</div></div>
     </div>
   </div>
-  ${S.isAdmin && S.clientId === "all" ? `<h2 style="margin-top:26px">Klienti</h2><div class="grid grid-3">${S.clients.map((c) => {
+  ${S.isAdmin && S.clientId === "all" ? `<h2 style="margin-top:28px">Klienti</h2><div class="grid grid-3">${S.clients.map((c) => {
     const pids = new Set(S.projects.filter((p) => p.client_id === c.id).map((p) => p.id));
     const cp = S.posts.filter((p) => pids.has(p.project_id));
     const next = cp.find((p) => p.scheduled_at && new Date(p.scheduled_at) >= now && p.status !== "published");
@@ -324,6 +376,7 @@ function viewDashboard(v) {
 function viewCalendar(v) {
   const posts = scopedPosts().filter((p) => !S.filters.network || p.network === S.filters.network);
   const ref = S.cal;
+  const mobile = isMobile();
   let days, title;
   if (S.calMode === "week") {
     const s = startOfWeek(ref);
@@ -342,43 +395,87 @@ function viewCalendar(v) {
   const today = dayKey(new Date());
   const unscheduled = posts.filter((p) => !p.scheduled_at);
   const showClient = S.isAdmin && S.clientId === "all";
+  // Na mobilu je v měsíčním pohledu vybraný den, jehož příspěvky se vypíší pod kalendářem
+  if (mobile && S.calMode === "month" && (!S.calSel || !days.some((d) => dayKey(d) === S.calSel))) {
+    const inMonth = days.filter((d) => d.getMonth() === ref.getMonth()).map(dayKey);
+    S.calSel = inMonth.includes(today) ? today : inMonth[0];
+  }
+  const chip = (p) => `<div class="chip" style="--c:${NETWORKS[p.network]?.color}" data-post="${p.id}" ${S.isAdmin && !mobile ? 'draggable="true"' : ""}>
+    <span class="ct">${fmtTime(p.scheduled_at)} ${esc(p.title)}</span>
+    <span class="cm">${NETWORKS[p.network]?.label} · ${STATUSES[p.status]}${showClient ? " · " + esc(clientOf(p.project_id)?.name || "") : ""}</span></div>`;
+  const dots = (list) => list.length ? `<div class="dots">${list.slice(0, 4).map((p) => `<i style="--c:${NETWORKS[p.network]?.color}"></i>`).join("")}${list.length > 4 ? `<em class="more">+</em>` : ""}</div>` : "";
+  const longDay = (k) => { const t = new Date(k + "T12:00").toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" }); return t[0].toUpperCase() + t.slice(1); };
+
+  let body;
+  if (mobile && S.calMode === "week") {
+    body = `<div class="agenda">${days.map((d) => {
+      const k = dayKey(d), list = byDay[k] || [];
+      return `<div class="aday ${k === today ? "today" : ""}"><div class="ahead">${longDay(k)}<div class="spacer"></div>
+        ${S.isAdmin ? `<button class="btn ghost icon sm" data-add="${k}" aria-label="Přidat příspěvek">${icon("plus", "sm")}</button>` : ""}</div>
+        ${list.map(chip).join("") || `<div class="small muted">Nic naplánováno</div>`}</div>`;
+    }).join("")}</div>`;
+  } else {
+    body = `<div class="cal ${S.calMode}">
+      ${DOW.map((d) => `<div class="dow">${d}</div>`).join("")}
+      ${days.map((d) => {
+        const k = dayKey(d), list = byDay[k] || [];
+        const other = S.calMode === "month" && d.getMonth() !== ref.getMonth();
+        return `<div class="day ${other ? "other" : ""} ${k === today ? "today" : ""} ${mobile && k === S.calSel ? "sel" : ""} ${S.isAdmin ? "addable" : ""}" data-day="${k}" title="${S.isAdmin && !mobile ? "Klikněte pro nový příspěvek" : ""}">
+          <span class="dnum">${d.getDate()}</span>
+          ${mobile ? dots(list) : list.map(chip).join("")}
+        </div>`;
+      }).join("")}
+    </div>`;
+    if (mobile) {
+      const list = byDay[S.calSel] || [];
+      body += `<div class="card day-panel"><div class="row" style="margin-bottom:4px"><h3 style="margin:0">${longDay(S.calSel)}</h3><div class="spacer"></div>
+        ${S.isAdmin ? `<button class="btn sm" data-add="${S.calSel}">${icon("plus", "sm")} Přidat</button>` : ""}</div>
+        ${timeline(list, "Na tento den není nic naplánováno")}</div>`;
+    }
+  }
 
   v.innerHTML = `
   <div class="page-head"><h1>Obsahový kalendář</h1></div>
   <div class="cal-head">
-    <button class="btn sm" id="calPrev" aria-label="Předchozí">‹</button><button class="btn sm" id="calToday">Dnes</button><button class="btn sm" id="calNext" aria-label="Další">›</button>
-    <h2>${title}</h2><div class="spacer"></div>
+    <h2>${title}</h2>
+    <div class="cal-nav"><button class="btn icon sm" id="calPrev" aria-label="Předchozí">${icon("left", "sm")}</button><button class="btn sm" id="calToday">Dnes</button><button class="btn icon sm" id="calNext" aria-label="Další">${icon("right", "sm")}</button></div>
+    <div class="spacer"></div>
     <select class="inline" id="calNet"><option value="">Všechny sítě</option>${options(NETWORKS, S.filters.network)}</select>
-    <div class="row" style="gap:0"><button class="btn sm ${S.calMode === "month" ? "primary" : ""}" data-mode="month">Měsíc</button><button class="btn sm ${S.calMode === "week" ? "primary" : ""}" data-mode="week">Týden</button></div>
+    <div class="seg"><button class="btn ${S.calMode === "month" ? "on" : ""}" data-mode="month">Měsíc</button><button class="btn ${S.calMode === "week" ? "on" : ""}" data-mode="week">Týden</button></div>
   </div>
-  <div class="cal ${S.calMode}">
-    ${DOW.map((d) => `<div class="dow">${d}</div>`).join("")}
-    ${days.map((d) => {
-      const k = dayKey(d);
-      const other = S.calMode === "month" && d.getMonth() !== ref.getMonth();
-      return `<div class="day ${other ? "other" : ""} ${k === today ? "today" : ""} ${S.isAdmin ? "addable" : ""}" data-day="${k}" title="${S.isAdmin ? "Klikněte pro nový příspěvek" : ""}">
-        <span class="dnum">${d.getDate()}</span>
-        ${(byDay[k] || []).map((p) => `<div class="chip" style="--c:${NETWORKS[p.network]?.color}" data-post="${p.id}" ${S.isAdmin ? 'draggable="true"' : ""}>
-          <span class="ct">${fmtTime(p.scheduled_at)} ${esc(p.title)}</span>
-          <span class="cm">${NETWORKS[p.network]?.label} · ${STATUSES[p.status]}${showClient ? " · " + esc(clientOf(p.project_id)?.name || "") : ""}</span></div>`).join("")}
-      </div>`;
-    }).join("")}
-  </div>
+  ${body}
   <div class="legend small">${Object.entries(NETWORKS).filter(([k]) => k !== "other").map(([k]) => netBadge(k)).join("")}
-    ${S.isAdmin ? `<span class="muted">· Příspěvky lze přetáhnout na jiný den.</span>` : ""}</div>
+    ${S.isAdmin && !mobile ? `<span class="muted">· Příspěvky lze přetáhnout na jiný den.</span>` : ""}</div>
   ${unscheduled.length ? `<div class="card" style="margin-top:18px"><h3>Nenaplánované (${unscheduled.length})</h3>${timeline(unscheduled)}</div>` : ""}`;
 
+  const redraw = () => { viewCalendar(v); hydrateMedia(v); };
   const shift = (dir) => {
     if (S.calMode === "week") S.cal = addDays(S.cal, dir * 7);
     else S.cal = new Date(S.cal.getFullYear(), S.cal.getMonth() + dir, 1);
-    viewCalendar(v); hydrateMedia(v);
+    S.calSel = null; redraw();
   };
   $("#calPrev").onclick = () => shift(-1);
   $("#calNext").onclick = () => shift(1);
-  $("#calToday").onclick = () => { S.cal = new Date(); viewCalendar(v); };
-  $("#calNet").onchange = (e) => { S.filters.network = e.target.value; viewCalendar(v); };
-  $$("[data-mode]", v).forEach((b) => (b.onclick = () => { S.calMode = b.dataset.mode; viewCalendar(v); }));
+  $("#calToday").onclick = () => { S.cal = new Date(); S.calSel = today; redraw(); };
+  $("#calNet").onchange = (e) => { S.filters.network = e.target.value; redraw(); };
+  $$("[data-mode]", v).forEach((b) => (b.onclick = () => { S.calMode = b.dataset.mode; if (S.calSel) S.cal = new Date(S.calSel + "T12:00"); redraw(); }));
+  $$("[data-add]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); postModal(null, { date: b.dataset.add }); }));
   bindPostClicks(v);
+
+  // Přejetí prstem doleva/doprava = další/předchozí měsíc či týden
+  if (mobile) {
+    const area = $(".cal, .agenda", v);
+    let x0 = null, y0 = null;
+    area.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    area.addEventListener("touchend", (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      x0 = null;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) shift(dx < 0 ? 1 : -1);
+    }, { passive: true });
+    $$(".day", v).forEach((day) => (day.onclick = () => { S.calSel = day.dataset.day; redraw(); }));
+    return;
+  }
 
   if (S.isAdmin) {
     $$(".day", v).forEach((day) => {
@@ -415,10 +512,10 @@ function filteredPosts() {
 function viewPosts(v) {
   v.innerHTML = `
   <div class="page-head"><h1>Příspěvky</h1><div class="spacer"></div>
-    <button class="btn" id="csv">⬇ Export CSV</button>${S.isAdmin ? `<button class="btn primary" id="newPost">＋ Nový příspěvek</button>` : ""}</div>
+    <button class="btn" id="csv">${icon("download", "sm")} Export CSV</button>${S.isAdmin ? `<button class="btn primary" id="newPost">${icon("plus", "sm")} Nový příspěvek</button>` : ""}</div>
   <div class="card">
-    <div class="row" style="margin-bottom:12px">
-      <input id="fq" placeholder="Hledat v textu…" style="max-width:240px" value="${esc(S.filters.q)}">
+    <div class="row filters" style="margin-bottom:12px">
+      <input id="fq" type="search" placeholder="Hledat v textu…" style="max-width:240px" value="${esc(S.filters.q)}">
       <select class="inline" id="fwhen">${options({ upcoming: "Nadcházející", past: "Proběhlé", all: "Vše" }, S.filters.when)}</select>
       <select class="inline" id="fstatus"><option value="">Všechny stavy</option>${options(STATUSES, S.filters.status)}</select>
       <select class="inline" id="fnet"><option value="">Všechny sítě</option>${options(NETWORKS, S.filters.network)}</select>
@@ -427,12 +524,12 @@ function viewPosts(v) {
   </div>`;
   const draw = () => {
     const list = filteredPosts();
-    $("#postTable").innerHTML = list.length ? `<table class="t"><thead><tr><th></th><th>Příspěvek</th><th>Síť</th><th>Formát</th><th>Publikace</th><th>Stav</th></tr></thead><tbody>
+    $("#postTable").innerHTML = list.length ? `<table class="t cards posts"><thead><tr><th></th><th>Příspěvek</th><th>Síť</th><th>Formát</th><th>Publikace</th><th>Stav</th></tr></thead><tbody>
       ${list.map((p) => { const c = clientOf(p.project_id); return `<tr class="click" data-post="${p.id}">
-        <td>${p.media?.[0] ? mediaTag(p.media[0], "thumb") : `<div class="thumb">📝</div>`}</td>
-        <td><b>${esc(p.title)}</b><div class="small muted">${esc(c?.name || "")} · ${esc(projectById(p.project_id)?.name || "")}${p.media?.length > 1 ? ` · ${p.media.length} médií` : ""}</div></td>
-        <td>${netBadge(p.network)}</td><td>${FORMATS[p.format] || ""}</td><td>${fmtDT(p.scheduled_at)}</td><td>${statusBadge(p.status)}</td></tr>`; }).join("")}
-      </tbody></table>` : `<div class="empty"><div class="big">🗒️</div>Žádné příspěvky neodpovídají filtru.</div>`;
+        <td class="c-th">${p.media?.[0] ? mediaTag(p.media[0], "thumb") : `<div class="thumb">${icon("posts", "sm")}</div>`}</td>
+        <td class="c-main"><b>${esc(p.title)}</b><div class="small muted">${esc(c?.name || "")} · ${esc(projectById(p.project_id)?.name || "")}${p.media?.length > 1 ? ` · ${p.media.length} médií` : ""}</div></td>
+        <td class="c-net">${netBadge(p.network)}</td><td class="c-fmt">${FORMATS[p.format] || ""}</td><td class="c-date">${fmtDT(p.scheduled_at)}</td><td class="c-st">${statusBadge(p.status)}</td></tr>`; }).join("")}
+      </tbody></table>` : `<div class="empty"><div class="big">${icon("posts")}</div>Žádné příspěvky neodpovídají filtru.</div>`;
     bindPostClicks($("#postTable")); hydrateMedia($("#postTable"));
   };
   draw();
@@ -467,9 +564,9 @@ function previewHTML(d, client) {
 
 async function commentsHTML(postId) {
   const list = await api.list("post_comments", { eq: { post_id: postId }, order: ["created_at"] });
-  return `<h3 style="margin-top:20px">💬 Komentáře</h3>
+  return `<h3 style="margin-top:22px">${icon("chat", "sm")} Komentáře</h3>
     <div class="comments">${list.map((c) => `<div class="comment ${c.author_id === S.profile.id ? "mine" : ""}"><div class="meta"><b>${esc(c.author_name || "")}</b> · ${fmtDT(c.created_at)}</div>${esc(c.body).replace(/\n/g, "<br>")}</div>`).join("") || `<div class="muted small">Zatím žádné komentáře.</div>`}</div>
-    <div class="row" style="margin-top:10px;align-items:flex-start"><textarea id="newComment" placeholder="Napište komentář…" style="min-height:44px;flex:1"></textarea><button class="btn" id="addComment">Odeslat</button></div>`;
+    <div class="comment-form"><textarea id="newComment" placeholder="Napište komentář…" rows="2"></textarea><button class="btn" id="addComment">Odeslat</button></div>`;
 }
 function bindComments(root, post) {
   const btn = $("#addComment", root);
@@ -517,8 +614,11 @@ async function postModal(post, preset = {}) {
         <label class="field">Stav<select name="status">${options(STATUSES, d.status)}</select></label>
         <label class="field full">Text příspěvku<textarea name="content" rows="7" placeholder="Co chcete sdělit?">${esc(d.content)}</textarea><div class="counter" id="counter"></div></label>
         <label class="field full">Hashtagy<input name="hashtags" value="${esc(d.hashtags)}" placeholder="#kava #praha"></label>
-        <div class="full"><div class="field" style="margin-bottom:6px"><b>Fotografie a videa</b></div>
-          <div class="dropzone" id="dz">📎 Přetáhněte sem fotky nebo krátká videa, nebo klikněte pro výběr<div class="small">JPG, PNG, GIF, MP4, MOV · max. ${MAX_UPLOAD_MB} MB na soubor</div></div>
+        <div class="full"><div class="section-label">Fotografie a videa</div>
+          <div class="dropzone" id="dz" role="button" tabindex="0">${icon("upload")}
+            <b class="dz-desk">Přetáhněte sem fotky nebo videa, nebo klikněte pro výběr</b>
+            <b class="dz-touch">Klepněte a vyberte fotky nebo videa</b>
+            <div class="small">JPG, PNG, GIF, MP4, MOV · max. ${MAX_UPLOAD_MB} MB na soubor</div></div>
           <input type="file" id="fileIn" accept="image/*,video/*" multiple hidden>
           <div class="media-grid" id="mediaGrid"></div></div>
         <label class="field full">Interní poznámka <span class="hint">vidíte jen vy, klient ne</span><textarea name="note" rows="2">${esc(note)}</textarea></label>
@@ -549,7 +649,7 @@ async function postModal(post, preset = {}) {
     $("#notifyHint", m.el).textContent = cl?.notification_emails?.length ? `(${cl.notification_emails.join(", ")})` : "(klient nemá nastavený e-mail)";
   };
   const drawMedia = () => {
-    $("#mediaGrid", m.el).innerHTML = d.media.map((x, i) => `<div class="media-item" title="${esc(x.name)} · ${fmtSize(x.size || 0)}">${mediaTag(x)}${x.type?.startsWith("video") ? `<span class="vbadge">▶ video</span>` : ""}<button type="button" class="rm" data-rm="${i}" aria-label="Odebrat">✕</button></div>`).join("");
+    $("#mediaGrid", m.el).innerHTML = d.media.map((x, i) => `<div class="media-item" title="${esc(x.name)} · ${fmtSize(x.size || 0)}">${mediaTag(x)}${x.type?.startsWith("video") ? `<span class="vbadge">▶ video</span>` : ""}<button type="button" class="rm" data-rm="${i}" aria-label="Odebrat">${icon("x")}</button></div>`).join("");
     $$("[data-rm]", m.el).forEach((b) => (b.onclick = () => { d.media.splice(+b.dataset.rm, 1); drawMedia(); update(); }));
     hydrateMedia($("#mediaGrid", m.el));
   };
@@ -570,6 +670,7 @@ async function postModal(post, preset = {}) {
   };
   const dz = $("#dz", m.el), fi = $("#fileIn", m.el);
   dz.onclick = () => fi.click();
+  dz.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fi.click(); } };
   fi.onchange = () => { addFiles([...fi.files]); fi.value = ""; };
   dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("over"); };
   dz.ondragleave = () => dz.classList.remove("over");
@@ -628,16 +729,16 @@ async function clientPostModal(post) {
   const m = openModal({
     wide: true, title: esc(post.title),
     body: `<div class="post-layout"><div>
-      <div class="grid grid-2" style="gap:10px;margin-bottom:14px">
+      <div class="grid grid-2 keep2" style="gap:12px;margin-bottom:16px">
         <div><div class="small muted">Projekt</div><b>${esc(projectById(post.project_id)?.name || "")}</b></div>
         <div><div class="small muted">Stav</div>${statusBadge(post.status)}</div>
         <div><div class="small muted">Síť / formát</div>${netBadge(post.network)} · ${FORMATS[post.format]}</div>
         <div><div class="small muted">Publikace</div><b>${fmtDT(post.scheduled_at)}</b></div>
       </div>
       ${post.media?.length ? `<div class="small muted">Média (${post.media.length})</div><div class="media-grid">${post.media.map((x) => `<a class="media-item" data-media="${esc(x.path)}" target="_blank" rel="noopener" title="Otevřít ${esc(x.name)}">${mediaTag(x)}${x.type?.startsWith("video") ? `<span class="vbadge">▶ video</span>` : ""}</a>`).join("")}</div>` : ""}
-      ${post.status === "review" ? `<div class="card" style="margin-top:16px;background:#fffbea;border-color:#f3d27a"><h3>Schválení příspěvku</h3>
+      ${post.status === "review" ? `<div class="card note" style="margin-top:16px"><h3>Schválení příspěvku</h3>
         <textarea id="reviewNote" placeholder="Volitelný komentář (např. co upravit)…" style="min-height:60px"></textarea>
-        <div class="row" style="margin-top:10px"><button class="btn success" id="approve">✓ Schválit</button><button class="btn danger" id="reject">↺ Vrátit k úpravě</button></div></div>` : ""}
+        <div class="row" style="margin-top:10px"><button class="btn success" id="approve" style="flex:1">${icon("check", "sm")} Schválit</button><button class="btn danger" id="reject" style="flex:1">Vrátit k úpravě</button></div></div>` : ""}
       <div id="commentsBox">${await commentsHTML(post.id)}</div>
     </div><div>${previewHTML(post, client)}</div></div>`,
     footer: `<div class="spacer"></div><button class="btn" data-close>Zavřít</button>`,
@@ -672,8 +773,8 @@ function planCard(pl) {
 }
 function viewPlans(v) {
   const plans = scopedPlans();
-  v.innerHTML = `<div class="page-head"><h1>Mediaplány</h1><div class="spacer"></div>${S.isAdmin ? `<button class="btn primary" id="newPlan">＋ Nový mediaplán</button>` : ""}</div>
-    ${plans.length ? `<div class="grid grid-3">${plans.map(planCard).join("")}</div>` : `<div class="card empty"><div class="big">🗂️</div>Zatím žádné mediaplány.</div>`}`;
+  v.innerHTML = `<div class="page-head"><h1>Mediaplány</h1><div class="spacer"></div>${S.isAdmin ? `<button class="btn primary" id="newPlan">${icon("plus", "sm")} Nový mediaplán</button>` : ""}</div>
+    ${plans.length ? `<div class="grid grid-3">${plans.map(planCard).join("")}</div>` : `<div class="card empty"><div class="big">${icon("plans")}</div>Zatím žádné mediaplány.</div>`}`;
   $$("[data-plan]", v).forEach((el) => (el.onclick = () => (location.hash = "#/plans/" + el.dataset.plan)));
   $("#newPlan") && ($("#newPlan").onclick = () => planModal(null));
 }
@@ -685,11 +786,11 @@ function viewPlanDetail(v, id) {
   const c = clientOf(pl.project_id);
   const byNet = (pl.channels?.length ? pl.channels : Object.keys(NETWORKS)).map((n) => [n, posts.filter((p) => p.network === n).length]);
   v.innerHTML = `
-  <div class="page-head"><a href="#/plans" class="btn ghost sm">‹ Mediaplány</a><h1>${esc(pl.title)}</h1><div class="spacer"></div>
-    ${S.isAdmin ? `<button class="btn" id="editPlan">Upravit</button><button class="btn primary" id="addPost">＋ Příspěvek do plánu</button>` : ""}</div>
+  <div class="page-head has-back"><a href="#/plans" class="btn ghost sm">${icon("left", "sm")} Mediaplány</a><h1>${esc(pl.title)}</h1><div class="spacer"></div>
+    ${S.isAdmin ? `<button class="btn" id="editPlan">Upravit</button><button class="btn primary" id="addPost">${icon("plus", "sm")} Příspěvek do plánu</button>` : ""}</div>
   <div class="grid grid-2">
     <div class="card"><h3>Parametry</h3>
-      <table class="t"><tbody>
+      <table class="t kv"><tbody>
         <tr><td class="muted">Klient / projekt</td><td><b>${esc(c?.name || "")}</b> · ${esc(projectById(pl.project_id)?.name || "")}</td></tr>
         <tr><td class="muted">Období</td><td>${fmtDate(pl.period_start)} – ${fmtDate(pl.period_end)}</td></tr>
         <tr><td class="muted">Kanály</td><td>${(pl.channels || []).map(netBadge).join(" ") || "—"}</td></tr>
@@ -700,7 +801,7 @@ function viewPlanDetail(v, id) {
         ${pl.notes ? `<tr><td class="muted">Poznámky</td><td>${esc(pl.notes).replace(/\n/g, "<br>")}</td></tr>` : ""}
       </tbody></table></div>
     <div class="card"><h3>Rozložení obsahu</h3><div class="bars">${byNet.map(([n, k]) => `<div class="bar-row"><span>${NETWORKS[n]?.label}</span><div class="bar"><i style="width:${posts.length ? (k / posts.length) * 100 : 0}%;background:${NETWORKS[n]?.color}"></i></div><b>${k}</b></div>`).join("")}</div>
-      <h3 style="margin-top:18px">Stavy</h3><div class="row">${Object.keys(STATUSES).map((s) => [s, posts.filter((p) => p.status === s).length]).filter(([, k]) => k).map(([s, k]) => `${statusBadge(s)}<b style="margin-right:6px">${k}</b>`).join("") || `<span class="muted">—</span>`}</div></div>
+      <h3 style="margin-top:18px">Stavy</h3><div class="status-list">${Object.keys(STATUSES).map((s) => [s, posts.filter((p) => p.status === s).length]).filter(([, k]) => k).map(([s, k]) => `<span class="it">${statusBadge(s)}<b>${k}</b></span>`).join("") || `<span class="muted">—</span>`}</div></div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Harmonogram příspěvků (${posts.length})</h3>${timeline(posts, "Do plánu zatím nejsou přiřazeny žádné příspěvky.")}</div>`;
   bindPostClicks(v);
@@ -746,7 +847,7 @@ function planModal(pl) {
 // ---------------------------------------------------------------------
 function viewProjects(v) {
   const projs = S.projects.filter((p) => S.clientId === "all" || p.client_id === S.clientId);
-  v.innerHTML = `<div class="page-head"><h1>Projekty a zakázky</h1><div class="spacer"></div>${S.isAdmin ? `<button class="btn primary" id="newProj">＋ Nový projekt</button>` : ""}</div>
+  v.innerHTML = `<div class="page-head"><h1>Projekty a zakázky</h1><div class="spacer"></div>${S.isAdmin ? `<button class="btn primary" id="newProj">${icon("plus", "sm")} Nový projekt</button>` : ""}</div>
   ${projs.length ? `<div class="grid grid-3">${projs.map((p) => {
     const c = S.clients.find((x) => x.id === p.client_id);
     const posts = S.posts.filter((x) => x.project_id === p.id);
@@ -755,10 +856,10 @@ function viewProjects(v) {
       <div class="row"><h3 style="margin:0">${esc(p.name)}</h3><div class="spacer"></div><span class="badge pr-${p.status}">${PROJECT_STATUSES[p.status]}</span></div>
       <div class="small muted"><span class="color-dot" style="background:${c?.color}"></span> ${esc(c?.name || "")}</div>
       ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
-      <div class="small" style="margin-top:8px">📆 ${fmtDate(p.start_date)} – ${fmtDate(p.end_date)} · 💰 ${fmtMoney(p.budget)}</div>
+      <div class="small" style="margin-top:8px">${fmtDate(p.start_date)} – ${fmtDate(p.end_date)} · ${fmtMoney(p.budget)}</div>
       <div class="small muted" style="margin-top:4px">${plans.length} mediaplánů · ${posts.length} příspěvků</div>
       <div class="row" style="margin-top:10px"><button class="btn sm" data-open="${p.id}">Zobrazit obsah</button></div></div>`;
-  }).join("")}</div>` : `<div class="card empty"><div class="big">🎯</div>Zatím žádné projekty.</div>`}`;
+  }).join("")}</div>` : `<div class="card empty"><div class="big">${icon("projects")}</div>Zatím žádné projekty.</div>`}`;
   $$("[data-open]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const p = projectById(b.dataset.open); setScope(p.client_id, p.id); location.hash = "#/calendar"; }));
   if (S.isAdmin) $$("[data-proj]", v).forEach((el) => (el.onclick = () => projectModal(projectById(el.dataset.proj))));
   $("#newProj") && ($("#newProj").onclick = () => projectModal(null));
@@ -798,15 +899,15 @@ function projectModal(p) {
 //  Klienti (admin)
 // ---------------------------------------------------------------------
 function viewClients(v) {
-  v.innerHTML = `<div class="page-head"><h1>Klienti</h1><div class="spacer"></div><button class="btn primary" id="newClient">＋ Nový klient</button></div>
-  <div class="card table-wrap">${S.clients.length ? `<table class="t"><thead><tr><th>Klient</th><th>Kontakt</th><th>E-maily pro notifikace</th><th>Projekty</th><th>Přístupy</th></tr></thead><tbody>
+  v.innerHTML = `<div class="page-head"><h1>Klienti</h1><div class="spacer"></div><button class="btn primary" id="newClient">${icon("plus", "sm")} Nový klient</button></div>
+  <div class="card table-wrap">${S.clients.length ? `<table class="t cards"><thead><tr><th>Klient</th><th>Kontakt</th><th>E-maily pro notifikace</th><th>Projekty</th><th>Přístupy</th></tr></thead><tbody>
     ${S.clients.map((c) => `<tr class="click" data-client="${c.id}">
-      <td><span class="color-dot" style="background:${c.color}"></span> <b>${esc(c.name)}</b><div class="small muted">${esc(c.company || "")}</div></td>
-      <td>${esc(c.contact_person || "")}<div class="small muted">${esc(c.phone || "")}</div></td>
-      <td class="small">${(c.notification_emails || []).map(esc).join("<br>") || `<span class="muted">—</span>`}</td>
-      <td>${S.projects.filter((p) => p.client_id === c.id).length}</td>
-      <td>${S.profiles.filter((p) => p.client_id === c.id).length}</td></tr>`).join("")}</tbody></table>`
-    : `<div class="empty"><div class="big">👥</div>Zatím žádní klienti.</div>`}</div>`;
+      <td class="c-main"><span class="color-dot" style="background:${c.color}"></span> <b>${esc(c.name)}</b><div class="small muted">${esc(c.company || "")}</div></td>
+      <td data-label="Kontakt"><div>${esc(c.contact_person || "") || `<span class="muted">—</span>`}<div class="small muted">${esc(c.phone || "")}</div></div></td>
+      <td class="small" data-label="Notifikace"><div style="overflow-wrap:anywhere">${(c.notification_emails || []).map(esc).join("<br>") || `<span class="muted">—</span>`}</div></td>
+      <td data-label="Projekty">${S.projects.filter((p) => p.client_id === c.id).length}</td>
+      <td data-label="Přístupy">${S.profiles.filter((p) => p.client_id === c.id).length}</td></tr>`).join("")}</tbody></table>`
+    : `<div class="empty"><div class="big">${icon("clients")}</div>Zatím žádní klienti.</div>`}</div>`;
   $$("[data-client]", v).forEach((el) => (el.onclick = () => clientModal(S.clients.find((c) => c.id === el.dataset.client))));
   $("#newClient").onclick = () => clientModal(null);
 }
@@ -825,7 +926,7 @@ function clientModal(c) {
         <label class="field">Telefon<input name="phone" value="${esc(d.phone || "")}"></label>
         <label class="field">Barva v kalendáři<input type="color" name="color" value="${esc(d.color || "#6366f1")}"></label>
         <label class="field full">Poznámky<textarea name="notes" rows="2">${esc(d.notes || "")}</textarea></label>
-        <h3 class="full" style="margin:8px 0 0">🔔 E-mailové notifikace klienta</h3>
+        <h3 class="full" style="margin:8px 0 0">${icon("bell", "sm")} E-mailové notifikace klienta</h3>
         <div class="field full"><span class="hint">Na tyto adresy budou chodit upozornění pro klienta.</span>
           <div class="tags" id="emailTags"></div>
           <div class="row" style="margin-top:6px"><input type="email" id="emailIn" placeholder="email@klienta.cz" style="flex:1"><button type="button" class="btn" id="emailAdd">Přidat</button></div></div>
@@ -834,9 +935,9 @@ function clientModal(c) {
         <label class="check full"><input type="checkbox" name="notify_reminder" ${d.notify_reminder ? "checked" : ""}> Připomínka před publikací</label>
       </form>
       <div>
-        <h3>🔑 Přístupy do portálu</h3>
+        <h3>${icon("key", "sm")} Přístupy do portálu</h3>
         ${isNew ? `<p class="muted">Přihlašovací účty můžete vytvořit po uložení klienta.</p>` : `
-          <div id="userList">${users.map((u) => `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--border)"><div><b>${esc(u.full_name || "")}</b><div class="small muted">${esc(u.email || "")}</div></div><div class="spacer"></div>
+          <div id="userList">${users.map((u) => `<div class="user-row"><div style="min-width:0"><b>${esc(u.full_name || "")}</b><div class="small muted">${esc(u.email || "")}</div></div><div class="spacer"></div>
             <button class="btn sm" data-pw="${u.id}">Nové heslo</button><button class="btn sm danger" data-deluser="${u.id}">Odebrat</button></div>`).join("") || `<p class="muted small">Klient zatím nemá žádný přístup.</p>`}</div>
           <form id="userForm" class="grid" style="margin-top:14px;gap:10px">
             <b class="small">Vytvořit přístup</b>
@@ -844,7 +945,7 @@ function clientModal(c) {
             <input type="email" name="email" placeholder="Přihlašovací e-mail" required>
             <input type="text" name="password" placeholder="Heslo (min. 8 znaků)" minlength="8" required autocomplete="off">
             <label class="check small"><input type="checkbox" name="addNotify" checked> Přidat e-mail i do notifikací</label>
-            <button class="btn">＋ Vytvořit účet</button>
+            <button class="btn">${icon("plus", "sm")} Vytvořit účet</button>
             <span class="small muted">Přihlašovací údaje předejte klientovi. Heslo si může sám změnit po přihlášení.</span>
           </form>`}
       </div></div>`,
@@ -892,7 +993,7 @@ function clientModal(c) {
     $$("[data-pw]", m.el).forEach((b) => (b.onclick = async () => {
       const pw = Math.random().toString(36).slice(2, 8) + Math.random().toString(36).slice(2, 6).toUpperCase() + "!";
       await guarded(() => api.adminUsers("set_password", { user_id: b.dataset.pw, password: pw }));
-      openModal({ title: "Nové heslo", body: `<p>Nové heslo pro uživatele bylo nastaveno. Předejte ho klientovi:</p><p style="font-size:20px;font-family:monospace;background:#f3f4fa;padding:10px;border-radius:8px;text-align:center">${esc(pw)}</p>`, footer: `<div class="spacer"></div><button class="btn primary" data-close>Hotovo</button>` });
+      openModal({ title: "Nové heslo", body: `<p>Nové heslo pro uživatele bylo nastaveno. Předejte ho klientovi:</p><p class="pw-box">${esc(pw)}</p>`, footer: `<div class="spacer"></div><button class="btn primary" data-close>Hotovo</button>` });
     }));
     $$("[data-deluser]", m.el).forEach((b) => (b.onclick = async () => {
       if (!(await confirmDialog("Odebrat tomuto uživateli přístup do portálu?", "Odebrat"))) return;
@@ -910,7 +1011,7 @@ async function viewSettings(v) {
     const c = S.clients.find((x) => x.id === S.profile.client_id);
     v.innerHTML = `<div class="page-head"><h1>Nastavení</h1></div><div class="grid grid-2">
       <div class="card"><h3>Můj účet</h3><p><b>${esc(S.profile.full_name || "")}</b><br><span class="muted">${esc(S.profile.email || "")}</span></p><button class="btn" id="pw">Změnit heslo</button></div>
-      <div class="card"><h3>🔔 Notifikace</h3><p class="small muted">Upozornění chodí na tyto adresy. Pro změnu kontaktujte svou správkyni sociálních sítí.</p>
+      <div class="card"><h3>${icon("bell", "sm")} Notifikace</h3><p class="small muted">Upozornění chodí na tyto adresy. Pro změnu kontaktujte svou správkyni sociálních sítí.</p>
         <div class="tags">${(c?.notification_emails || []).map((e) => `<span class="tag">${esc(e)}</span>`).join("") || "—"}</div>
         <ul class="small" style="margin-top:12px;padding-left:18px">
           <li>Nový příspěvek ke schválení: <b>${c?.notify_new_post ? "zapnuto" : "vypnuto"}</b></li>
@@ -923,7 +1024,7 @@ async function viewSettings(v) {
   v.innerHTML = `<div class="page-head"><h1>Nastavení</h1></div>
   <div class="grid grid-2" style="align-items:start">
     <form class="card form-grid" id="setForm">
-      <h3 class="full">🔔 Notifikace administrátora</h3>
+      <h3 class="full">${icon("bell", "sm")} Notifikace administrátora</h3>
       <label class="field full">Váš e-mail pro notifikace<span class="hint">Sem chodí schválení a komentáře od klientů a připomínky publikací.</span><input type="email" name="admin_notification_email" value="${esc(st.admin_notification_email || "")}" placeholder="vas.email@gmail.com"></label>
       <label class="field">Jméno odesílatele<input name="sender_name" value="${esc(st.sender_name || "")}"></label>
       <label class="field">Připomínka před publikací (hodin)<input type="number" min="1" max="168" name="reminder_hours" value="${esc(st.reminder_hours || "24")}"></label>
@@ -932,8 +1033,8 @@ async function viewSettings(v) {
     <div class="card"><h3>Můj účet</h3><p><b>${esc(S.profile.full_name || "")}</b><br><span class="muted">${esc(S.profile.email || "")}</span></p><button class="btn" id="pw">Změnit heslo</button></div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Historie odeslaných e-mailů</h3>
-    ${log.length ? `<div class="table-wrap"><table class="t"><thead><tr><th>Čas</th><th>Typ</th><th>Příjemci</th><th>Výsledek</th></tr></thead><tbody>
-    ${log.map((l) => `<tr><td class="small">${fmtDT(l.created_at)}</td><td>${esc({ new: "Ke schválení", status: "Změna stavu", "client-status": "Reakce klienta", comment: "Komentář", reminder: "Připomínka" }[l.kind] || l.kind)}</td><td class="small">${(l.recipients || []).map(esc).join(", ")}</td><td>${l.ok ? `<span class="badge st-approved">Odesláno</span>` : `<span class="badge st-rejected">Chyba</span>`} <span class="small muted">${esc(l.error || "")}</span></td></tr>`).join("")}
+    ${log.length ? `<div class="table-wrap"><table class="t cards"><thead><tr><th>Čas</th><th>Typ</th><th>Příjemci</th><th>Výsledek</th></tr></thead><tbody>
+    ${log.map((l) => `<tr><td class="small c-main">${fmtDT(l.created_at)}</td><td data-label="Typ">${esc({ new: "Ke schválení", status: "Změna stavu", "client-status": "Reakce klienta", comment: "Komentář", reminder: "Připomínka" }[l.kind] || l.kind)}</td><td class="small" data-label="Příjemci"><div style="overflow-wrap:anywhere">${(l.recipients || []).map(esc).join(", ")}</div></td><td data-label="Výsledek"><div>${l.ok ? `<span class="badge st-approved">Odesláno</span>` : `<span class="badge st-rejected">Chyba</span>`} <span class="small muted">${esc(l.error || "")}</span></div></td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Zatím nebyly odeslány žádné e-maily.</div>`}</div>`;
   $("#pw").onclick = () => passwordModal();
   $("#setForm").onsubmit = async (e) => {
