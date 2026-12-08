@@ -84,7 +84,8 @@ async function supabaseApi() {
     async removeMedia(path) { await sb.storage.from("media").remove([path]); },
 
     async notify(post_id, event) { return fn("notify", { type: "post", post_id, event }); },
-    async reviewPost(p_post, p_status, p_comment) { chk(await sb.rpc("client_review_post", { p_post, p_status, p_comment })); },
+    async reviewPost(p_post, p_status, p_comment, p_approve_work = false) { chk(await sb.rpc("client_review_post", { p_post, p_status, p_comment, p_approve_work })); },
+    async approvePostWork(p_post) { return chk(await sb.rpc("client_approve_post_work", { p_post })); },
     async adminUsers(action, payload) { return fn("admin-users", { action, ...payload }); },
   };
 }
@@ -157,6 +158,12 @@ function seed() {
   projects.forEach((p, pi) => {
     for (let i = 0; i < 6; i++) work.push({ id: uid(), project_id: p.id, work_date: iso(-3 - i * 7 - (pi % 3)), description: tasks[(i + pi) % tasks.length], hours: [1, 1.5, 2, 3, 0.5, 4][(i + pi) % 6], rate: 600, created_by: null, created_at: now.toISOString() });
   });
+  // výkazy navázané na příspěvky (u publikovaných už odsouhlasené)
+  posts.filter((p) => ["published", "review", "approved"].includes(p.status)).forEach((p, i) => work.push({
+    id: uid(), project_id: p.project_id, post_id: p.id, work_date: p.scheduled_at.slice(0, 10), description: "Příprava příspěvku: " + p.title,
+    hours: [1, 1.5, 2][i % 3], rate: 600, created_by: null, created_at: now.toISOString(),
+    approved_at: p.status === "published" && i % 2 ? now.toISOString() : null, approved_by_name: p.status === "published" && i % 2 ? "Klient" : null,
+  }));
   Object.assign(clients[2], { ico: "12345678", billing_address: "Vzorová 12\n110 00 Praha 1", billing_email: "faktury@steiger.example.com", hourly_rate: 600, report_lang: "cs", show_work_reports: true });
   Object.assign(clients[0], { ico: "87654321", dic: "CZ87654321", billing_address: "Lipová 5\n602 00 Brno", hourly_rate: 600, report_lang: "cs" });
   const profiles = [
@@ -187,7 +194,7 @@ function demoApi() {
     media_plans: (r) => projClient(r.project_id) === me()?.client_id,
     posts: (r) => projClient(r.project_id) === me()?.client_id && r.status !== "idea",
     post_comments: (r) => { const p = db.posts.find((x) => x.id === r.post_id); return p && visible.posts(p); },
-    work_entries: (r) => projClient(r.project_id) === me()?.client_id && !!db.clients.find((c) => c.id === me()?.client_id)?.show_work_reports,
+    work_entries: (r) => projClient(r.project_id) === me()?.client_id && (!!r.post_id || !!db.clients.find((c) => c.id === me()?.client_id)?.show_work_reports),
   };
   const guard = () => { if (!isAdmin()) throw new Error("Přístup odepřen"); };
   const wait = (v) => new Promise((r) => setTimeout(() => r(v), 60));
@@ -278,12 +285,20 @@ function demoApi() {
       db.notification_log.push({ id: db.notification_log.length + 1, post_id, kind: event, recipients: to, ok: true, error: "DEMO – e-mail nebyl skutečně odeslán", created_at: new Date().toISOString() });
       save(); return { ok: true, demo: true, to };
     },
-    async reviewPost(id, status, comment) {
+    async reviewPost(id, status, comment, approveWork = false) {
       const p = db.posts.find((x) => x.id === id);
       if (!p || !(isAdmin() || visible.posts(p))) throw new Error("Přístup odepřen");
       p.status = status; p.updated_at = new Date().toISOString();
       if (comment) db.post_comments.push({ id: uid(), post_id: id, author_id: me().id, author_name: me().full_name, body: comment, created_at: new Date().toISOString() });
       save();
+      if (status === "approved" && approveWork) await this.approvePostWork(id);
+    },
+    async approvePostWork(id) {
+      const p = db.posts.find((x) => x.id === id);
+      if (!p || !(isAdmin() || visible.posts(p))) throw new Error("Přístup odepřen");
+      let n = 0;
+      for (const w of db.work_entries) if (w.post_id === id && !w.approved_at) { w.approved_at = new Date().toISOString(); w.approved_by_name = me().full_name; n++; }
+      save(); return n;
     },
     async adminUsers(action, b) {
       guard();

@@ -54,6 +54,7 @@ js/vykaz-export.js                 export výkazu práce do Excelu
 supabase/schema.sql                databáze, oprávnění, úložiště
 supabase/cron.sql                  automatické připomínky
 supabase/vykazy.sql                doplnění databáze o výkazy práce (pro starší instalace)
+supabase/vykazy-schvalovani.sql    výkazy u příspěvků a odsouhlasení klientem (pro starší instalace)
 supabase/functions/notify/         edge funkce – e-mailové notifikace
 supabase/functions/admin-users/    edge funkce – účty klientů
 .nojekyll                          pro GitHub Pages
@@ -152,7 +153,7 @@ Otevřete `supabase/cron.sql`, nahraďte `<PROJECT_REF>`, `<ANON_KEY>` a `<CRON_
 - **Další administrátor:** v SQL Editoru
   `update profiles set role = 'admin', client_id = null where email = 'email@adresa.cz';`
 - **Záloha dat:** Supabase → Database → Backups (u Free tarifu doporučujeme občas export z Table Editoru do CSV), seznam příspěvků lze exportovat i přímo v portálu tlačítkem *Export CSV*.
-- **Výkazy práce:** u starší instalace jednou spusťte `supabase/vykazy.sql` v SQL Editoru (nová instalace ho má v `schema.sql`). Své fakturační údaje vyplňte v *Nastavení*, údaje klienta (IČO, adresa, sazba, jazyk výkazu) v kartě klienta. Klient výkazy vidí jen tehdy, když mu to v jeho kartě povolíte.
+- **Výkazy práce:** u starší instalace jednou spusťte `supabase/vykazy.sql` v SQL Editoru (nová instalace ho má v `schema.sql`). Své fakturační údaje vyplňte v *Nastavení*, údaje klienta (IČO, adresa, sazba, jazyk výkazu) v kartě klienta. Klient výkazy vidí jen tehdy, když mu to v jeho kartě povolíte. Výkaz lze navázat i na konkrétní příspěvek (v editoru příspěvku *Vykázat práci*); takový výkaz klient vidí vždy a může ho odsouhlasit spolu se schválením příspěvku nebo samostatně. Pro starší instalaci k tomu jednou spusťte `supabase/vykazy-schvalovani.sql`.
 - **Kontrola e-mailů:** Nastavení → *Historie odeslaných e-mailů* (při chybě je zde uveden důvod).
 
 ## Řešení potíží

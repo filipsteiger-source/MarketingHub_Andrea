@@ -393,6 +393,29 @@ Object.assign(DE, {
   "Nepodařilo se načíst knihovnu pro Excel. Zkontrolujte připojení k internetu.": "Die Excel-Bibliothek konnte nicht geladen werden. Bitte Internetverbindung prüfen.",
 });
 
+// výkazy u příspěvků a v přehledu
+Object.assign(DE, {
+  "Vykázaná práce": "Erfasste Arbeit",
+  "Výkazy →": "Nachweise →",
+  "Celkem": "Gesamt",
+  "Tento týden": "Diese Woche",
+  "Po měsících": "Nach Monaten",
+  "Po týdnech": "Nach Wochen",
+  "Odsouhlaseno klientem": "Vom Kunden bestätigt",
+  "Čeká na odsouhlasení": "Wartet auf Bestätigung",
+  "K příspěvku zatím není vykázaná práce.": "Zu diesem Beitrag wurde noch keine Arbeit erfasst.",
+  "Odsouhlaseno": "Bestätigt",
+  "Neodsouhlaseno": "Nicht bestätigt",
+  "bez příspěvku": "ohne Beitrag",
+  "Výkaz navázaný na příspěvek může klient odsouhlasit spolu s příspěvkem.": "Ein mit dem Beitrag verknüpfter Nachweis kann vom Kunden zusammen mit dem Beitrag bestätigt werden.",
+  "Změnou hodin, sazby nebo popisu se odsouhlasení zruší.": "Bei Änderung von Stunden, Satz oder Beschreibung wird die Bestätigung aufgehoben.",
+  "Výkaz práce": "Tätigkeitsnachweis",
+  "Zároveň odsouhlasit výkaz práce ({h} · {a})": "Gleichzeitig den Tätigkeitsnachweis bestätigen ({h} · {a})",
+  "Odsouhlasit výkaz": "Nachweis bestätigen",
+  "Příspěvek i výkaz práce schváleny, děkujeme!": "Beitrag und Tätigkeitsnachweis freigegeben, danke!",
+  "Výkaz práce odsouhlasen, děkujeme!": "Tätigkeitsnachweis bestätigt, danke!",
+});
+
 const EXTRA_KEYS = {};
 export function t(s, vars) {
   let r = LANG === "de" ? (DE[s] ?? EXTRA_KEYS[s] ?? s) : s;
