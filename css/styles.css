@@ -547,3 +547,41 @@ table.kv td { padding: 9px 12px; vertical-align: top; }
   .pref .seg { width: 100%; }
   .pref .seg .btn { flex: 1; }
 }
+
+/* ---------- Výkazy práce ---------- */
+.work-filters { align-items: center; gap: 10px; }
+.wp-date { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.wp-date input { width: auto; }
+.work-sum { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--border); }
+.work-sum > div { display: flex; flex-direction: column; gap: 2px; }
+.work-sum b { font-size: 22px; font-weight: 650; letter-spacing: -.01em; }
+.work-client { margin-bottom: 16px; }
+.work-client-h { gap: 10px; margin-bottom: 6px; }
+.work-proj { margin-top: 14px; }
+.work-proj-h { padding: 8px 0 6px; border-bottom: 1px solid var(--border-2); }
+table.t.work th.num, table.t.work td.num { text-align: right; white-space: nowrap; }
+table.t.work td { padding: 9px 12px; vertical-align: top; }
+table.t.work td.w-date { white-space: nowrap; color: var(--muted); }
+table.t.work td.w-desc { width: 100%; }
+.work-amt { display: block; font-size: 18px; padding: 8px 0; }
+.nowrap { white-space: nowrap; }
+@media (max-width: 860px) {
+  .work-filters { display: grid !important; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .work-filters > * { min-width: 0; }
+  .work-filters select { grid-column: 1 / -1; width: 100%; max-width: 100%; box-sizing: border-box; }
+  .wp-date { display: flex; flex-direction: column; align-items: stretch; gap: 3px; }
+  .wp-date input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+  .work-sum { gap: 18px; }
+  .work-sum b { font-size: 18px; }
+  .work-client-h .btn { flex: 1 1 100%; justify-content: center; }
+  table.t.work thead { display: none; }
+  table.t.work, table.t.work tbody { display: block; }
+  table.t.work tr { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "desc desc desc" "date h amt"; gap: 3px 12px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  table.t.work tbody tr:last-child { border-bottom: 0; }
+  table.t.work td { display: block; padding: 0; border: 0; }
+  table.t.work td.w-desc { grid-area: desc; }
+  table.t.work td.w-date { grid-area: date; font-size: 13px; }
+  table.t.work td.w-h { grid-area: h; font-size: 13px; color: var(--muted); text-align: left; }
+  table.t.work td.w-amt { grid-area: amt; font-weight: 600; }
+  table.t.work td.w-rate { display: none; }
+}

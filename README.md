@@ -15,6 +15,7 @@ Klienti se přihlásí vlastním e-mailem a heslem a vidí **jen své** projekty
 | **Příspěvky** | Text, hashtagy, síť, formát (post, reel, story, karusel…), datum a čas, stav, fotky a krátká videa, počítadlo znaků podle sítě, živý náhled, interní poznámka, komentáře, duplikace, export do CSV |
 | **Mediaplány** | Období, kanály, rozpočet, cílová skupina, cíle, KPI, harmonogram navázaných příspěvků a plnění |
 | **Projekty** | Stav, termíny, rozpočet, popis |
+| **Výkazy práce** | Záznamy odvedené práce ke každému projektu (datum, popis, hodiny, sazba), přehled za klienta a období rozdělený po projektech, export do Excelu se šablonou: hlavička s údaji dodavatelky a klienta, rozpis po projektech, celková částka (čeština nebo němčina podle klienta) |
 | **Klienti** | Kontakty, barva, e-maily pro notifikace, volba typů notifikací, vytváření přihlašovacích účtů klientů |
 | **Notifikace e-mailem** | Nový příspěvek ke schválení → klient · schválení / vrácení / komentář klienta → administrátorka · změna stavu → klient · automatická připomínka X hodin před publikací → obojí · historie odeslaných e-mailů |
 
@@ -49,8 +50,10 @@ css/styles.css                     vzhled
 js/config.js                       ← SEM vložíte adresu a klíč Supabase
 js/api.js                          datová vrstva (Supabase / demo)
 js/app.js                          aplikace
+js/vykaz-export.js                 export výkazu práce do Excelu
 supabase/schema.sql                databáze, oprávnění, úložiště
 supabase/cron.sql                  automatické připomínky
+supabase/vykazy.sql                doplnění databáze o výkazy práce (pro starší instalace)
 supabase/functions/notify/         edge funkce – e-mailové notifikace
 supabase/functions/admin-users/    edge funkce – účty klientů
 .nojekyll                          pro GitHub Pages
@@ -149,6 +152,7 @@ Otevřete `supabase/cron.sql`, nahraďte `<PROJECT_REF>`, `<ANON_KEY>` a `<CRON_
 - **Další administrátor:** v SQL Editoru
   `update profiles set role = 'admin', client_id = null where email = 'email@adresa.cz';`
 - **Záloha dat:** Supabase → Database → Backups (u Free tarifu doporučujeme občas export z Table Editoru do CSV), seznam příspěvků lze exportovat i přímo v portálu tlačítkem *Export CSV*.
+- **Výkazy práce:** u starší instalace jednou spusťte `supabase/vykazy.sql` v SQL Editoru (nová instalace ho má v `schema.sql`). Své fakturační údaje vyplňte v *Nastavení*, údaje klienta (IČO, adresa, sazba, jazyk výkazu) v kartě klienta. Klient výkazy vidí jen tehdy, když mu to v jeho kartě povolíte.
 - **Kontrola e-mailů:** Nastavení → *Historie odeslaných e-mailů* (při chybě je zde uveden důvod).
 
 ## Řešení potíží
