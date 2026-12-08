@@ -3,6 +3,7 @@
 // =====================================================================
 import { api, isDemo } from "./api.js";
 import { MAX_UPLOAD_MB } from "./config.js";
+import { t, LANG, LOCALE, setLang, applyTheme, getTheme, setTheme, startAutoTranslate } from "./i18n.js";
 
 // ---------------------------------------------------------------------
 //  Konstanty
@@ -15,12 +16,12 @@ const NETWORKS = {
   youtube: { label: "YouTube", color: "#ff0000", limit: 5000 },
   x: { label: "X (Twitter)", color: "#555555", limit: 280 },
   pinterest: { label: "Pinterest", color: "#bd081c", limit: 500 },
-  other: { label: "Jiná", color: "#8b8fa8", limit: 10000 },
+  other: { label: t("Jiná"), color: "#8b8fa8", limit: 10000 },
 };
-const FORMATS = { post: "Příspěvek", carousel: "Karusel", story: "Story", reel: "Reel", video: "Video", event: "Událost", ad: "Reklama", other: "Jiné" };
-const STATUSES = { idea: "Nápad", draft: "Rozpracováno", review: "Ke schválení", approved: "Schváleno", scheduled: "Naplánováno", published: "Publikováno", rejected: "Vráceno k úpravě" };
-const PROJECT_STATUSES = { planned: "Plánovaný", active: "Aktivní", paused: "Pozastavený", done: "Dokončený" };
-const DOW = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"];
+const FORMATS = { post: t("Příspěvek"), carousel: t("Karusel"), story: "Story", reel: "Reel", video: "Video", event: t("Událost"), ad: t("Reklama"), other: t("Jiné") };
+const STATUSES = { idea: t("Nápad"), draft: t("Rozpracováno"), review: t("Ke schválení"), approved: t("Schváleno"), scheduled: t("Naplánováno"), published: t("Publikováno"), rejected: t("Vráceno k úpravě") };
+const PROJECT_STATUSES = { planned: t("Plánovaný"), active: t("Aktivní"), paused: t("Pozastavený"), done: t("Dokončený") };
+const DOW = ["Po", "Út", "St", "Čt", "Pá", "So", "Ne"]; // překládá automatický překlad stránky
 
 // ---------------------------------------------------------------------
 //  Pomocníci
@@ -29,10 +30,10 @@ const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now().toString(36));
-const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric" }) : "—");
-const fmtDT = (d) => (d ? new Date(d).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "Nenaplánováno");
-const fmtTime = (d) => new Date(d).toLocaleTimeString("cs-CZ", { hour: "2-digit", minute: "2-digit" });
-const fmtMoney = (n) => (n || n === 0 ? Number(n).toLocaleString("cs-CZ") + " Kč" : "—");
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString(LOCALE, { day: "numeric", month: "numeric", year: "numeric" }) : "—");
+const fmtDT = (d) => (d ? new Date(d).toLocaleString(LOCALE, { day: "numeric", month: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" }) : t("Nenaplánováno"));
+const fmtTime = (d) => new Date(d).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
+const fmtMoney = (n) => (n || n === 0 ? Number(n).toLocaleString(LOCALE) + " Kč" : "—");
 const fmtSize = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024) + " kB");
 const dayKey = (d) => { const x = new Date(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`; };
 const toLocalInput = (iso) => { if (!iso) return ""; const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -64,6 +65,7 @@ const ICONS = {
   check: '<path d="M20 6 9 17l-5-5"/>',
   image: '<rect x="3" y="3" width="18" height="18" rx="2.5"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 };
 const icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n] || ""}</svg>`;
@@ -80,7 +82,7 @@ function toast(msg, type = "") {
 }
 async function guarded(fn, okMsg) {
   try { const r = await fn(); if (okMsg) toast(okMsg, "ok"); return r; }
-  catch (e) { console.error(e); toast(e.message || String(e), "err"); throw e; }
+  catch (e) { console.error(e); toast(t(e.message || String(e)), "err"); throw e; }
 }
 
 function openModal({ title, body, footer = "", wide = false, onClose }) {
@@ -164,7 +166,7 @@ async function loadData() {
 function renderLogin() {
   $("#root").innerHTML = `
   <div class="login-wrap"><div class="login-card">
-    <div class="logo"><div class="mark">✦</div>Marketingový portál</div>
+    <div class="row" style="margin-bottom:26px"><div class="logo" style="margin:0"><div class="mark">✦</div>Marketingový portál</div><div class="spacer"></div><div class="seg">${langButtons(true)}</div></div>
     <h1>Přihlášení</h1>
     <p class="muted" style="margin-top:-4px">Správa kampaní, mediaplánů a příspěvků na sociálních sítích.</p>
     <form id="loginForm">
@@ -183,6 +185,7 @@ function renderLogin() {
     await guarded(() => api.signIn(f.get("email"), f.get("password")));
     boot();
   };
+  bindAppearance($("#root"));
   $$("[data-demo]").forEach((b) => (b.onclick = async () => { await api.signIn(b.dataset.demo, "demo1234"); boot(); }));
   const forgot = $("#forgot");
   if (forgot) forgot.onclick = async (e) => {
@@ -315,7 +318,7 @@ function timeline(posts, empty = "Žádné příspěvky") {
     const d = p.scheduled_at ? new Date(p.scheduled_at) : null;
     const c = clientOf(p.project_id);
     return `<div class="tl-item" data-post="${p.id}">
-      <div class="tl-date">${d ? `<b>${d.getDate()}. ${d.getMonth() + 1}.</b>${d.toLocaleDateString("cs-CZ", { weekday: "short" })} ${fmtTime(d)}` : "<b>—</b>bez data"}</div>
+      <div class="tl-date">${d ? `<b>${d.getDate()}. ${d.getMonth() + 1}.</b>${d.toLocaleDateString(LOCALE, { weekday: "short" })} ${fmtTime(d)}` : "<b>—</b>bez data"}</div>
       <div><div class="tl-title">${esc(p.title)}</div>
         <div class="row small" style="gap:8px;margin-top:3px">${netBadge(p.network)} <span class="muted">${FORMATS[p.format] || ""}</span> ${statusBadge(p.status)}
         ${S.isAdmin && S.clientId === "all" ? `<span class="muted"><span class="color-dot" style="background:${c?.color}"></span> ${esc(c?.name)}</span>` : ""}</div></div>
@@ -339,12 +342,12 @@ function viewDashboard(v) {
   const max = Math.max(1, ...byNet.map(([, c]) => c));
   const byStatus = Object.keys(STATUSES).map((s) => [s, posts.filter((p) => p.status === s).length]).filter(([, c]) => c);
   const client = S.clients.find((c) => c.id === S.clientId);
-  const greet = now.getHours() < 12 ? "Dobré ráno" : now.getHours() < 18 ? "Dobré odpoledne" : "Dobrý večer";
+  const greet = t(now.getHours() < 12 ? "Dobré ráno" : now.getHours() < 18 ? "Dobré odpoledne" : "Dobrý večer");
 
   v.innerHTML = `
   <div class="page-head"><div><h1>${greet}, ${esc((S.profile.full_name || "").split(" ")[0])}</h1>
-    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? "Přehled všech klientů" : ""} · ${now.toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" })}</div></div></div>
-  ${!S.isAdmin && review.length ? `<div class="card note" style="margin-bottom:16px"><h3>${icon("clock")} Čeká na vaše schválení (${review.length})</h3>${timeline(review)}</div>` : ""}
+    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? t("Přehled všech klientů") : ""} · ${now.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}</div></div></div>
+  ${!S.isAdmin && review.length ? `<div class="card note" style="margin-bottom:16px"><h3>${icon("clock")} ${t("Čeká na vaše schválení ({n})", { n: review.length })}</h3>${timeline(review)}</div>` : ""}
   <div class="grid grid-4" style="margin-bottom:16px">
     <div class="card stat"><span class="ico">${icon("calendar", "sm")}</span><span class="num">${thisWeek.length}</span><span class="lbl">Příspěvků tento týden</span></div>
     <div class="card stat"><span class="ico amber">${icon("clock", "sm")}</span><span class="num">${review.length}</span><span class="lbl">Ke schválení</span></div>
@@ -363,8 +366,8 @@ function viewDashboard(v) {
     const cp = S.posts.filter((p) => pids.has(p.project_id));
     const next = cp.find((p) => p.scheduled_at && new Date(p.scheduled_at) >= now && p.status !== "published");
     return `<div class="card click" data-client="${c.id}"><h3><span class="color-dot" style="background:${c.color}"></span>${esc(c.name)}</h3>
-      <div class="muted small">${pids.size} projekty · ${cp.length} příspěvků · ${cp.filter((p) => p.status === "review").length} ke schválení</div>
-      <div class="small" style="margin-top:8px">${next ? `Další: <b>${esc(next.title)}</b> – ${fmtDT(next.scheduled_at)}` : `<span class="muted">Nic naplánováno</span>`}</div></div>`;
+      <div class="muted small">${t("{a} projekty · {b} příspěvků · {c} ke schválení", { a: pids.size, b: cp.length, c: cp.filter((p) => p.status === "review").length })}</div>
+      <div class="small" style="margin-top:8px">${next ? `${t("Další:")} <b>${esc(next.title)}</b> – ${fmtDT(next.scheduled_at)}` : `<span class="muted">Nic naplánováno</span>`}</div></div>`;
   }).join("") || `<div class="empty">Zatím žádní klienti. <a href="#/clients">Přidat klienta</a></div>`}</div>` : ""}`;
   bindPostClicks(v);
   $$("[data-client]", v).forEach((el) => (el.onclick = () => setScope(el.dataset.client, "all")));
@@ -388,7 +391,7 @@ function viewCalendar(v) {
     const last = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
     const n = Math.ceil(((last - s) / 864e5 + 1) / 7) * 7;
     days = [...Array(n)].map((_, i) => addDays(s, i));
-    title = ref.toLocaleDateString("cs-CZ", { month: "long", year: "numeric" });
+    title = ref.toLocaleDateString(LOCALE, { month: "long", year: "numeric" });
   }
   const byDay = {};
   posts.forEach((p) => { if (p.scheduled_at) (byDay[dayKey(p.scheduled_at)] ||= []).push(p); });
@@ -404,7 +407,7 @@ function viewCalendar(v) {
     <span class="ct">${fmtTime(p.scheduled_at)} ${esc(p.title)}</span>
     <span class="cm">${NETWORKS[p.network]?.label} · ${STATUSES[p.status]}${showClient ? " · " + esc(clientOf(p.project_id)?.name || "") : ""}</span></div>`;
   const dots = (list) => list.length ? `<div class="dots">${list.slice(0, 4).map((p) => `<i style="--c:${NETWORKS[p.network]?.color}"></i>`).join("")}${list.length > 4 ? `<em class="more">+</em>` : ""}</div>` : "";
-  const longDay = (k) => { const t = new Date(k + "T12:00").toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long" }); return t[0].toUpperCase() + t.slice(1); };
+  const longDay = (k) => { const t = new Date(k + "T12:00").toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" }); return t[0].toUpperCase() + t.slice(1); };
 
   let body;
   if (mobile && S.calMode === "week") {
@@ -446,7 +449,7 @@ function viewCalendar(v) {
   ${body}
   <div class="legend small">${Object.entries(NETWORKS).filter(([k]) => k !== "other").map(([k]) => netBadge(k)).join("")}
     ${S.isAdmin && !mobile ? `<span class="muted">· Příspěvky lze přetáhnout na jiný den.</span>` : ""}</div>
-  ${unscheduled.length ? `<div class="card" style="margin-top:18px"><h3>Nenaplánované (${unscheduled.length})</h3>${timeline(unscheduled)}</div>` : ""}`;
+  ${unscheduled.length ? `<div class="card" style="margin-top:18px"><h3>${t("Nenaplánované ({n})", { n: unscheduled.length })}</h3>${timeline(unscheduled)}</div>` : ""}`;
 
   const redraw = () => { viewCalendar(v); hydrateMedia(v); };
   const shift = (dir) => {
@@ -489,7 +492,7 @@ function viewCalendar(v) {
         const old = new Date(post.scheduled_at);
         const [y, m, d] = day.dataset.day.split("-").map(Number);
         const nd = new Date(y, m - 1, d, old.getHours(), old.getMinutes());
-        await guarded(() => api.update("posts", post.id, { scheduled_at: nd.toISOString(), reminder_sent_at: null }), "Příspěvek přesunut na " + fmtDate(nd));
+        await guarded(() => api.update("posts", post.id, { scheduled_at: nd.toISOString(), reminder_sent_at: null }), t("Příspěvek přesunut na {d}", { d: fmtDate(nd) }));
         await refresh();
       };
     });
@@ -527,7 +530,7 @@ function viewPosts(v) {
     $("#postTable").innerHTML = list.length ? `<table class="t cards posts"><thead><tr><th></th><th>Příspěvek</th><th>Síť</th><th>Formát</th><th>Publikace</th><th>Stav</th></tr></thead><tbody>
       ${list.map((p) => { const c = clientOf(p.project_id); return `<tr class="click" data-post="${p.id}">
         <td class="c-th">${p.media?.[0] ? mediaTag(p.media[0], "thumb") : `<div class="thumb">${icon("posts", "sm")}</div>`}</td>
-        <td class="c-main"><b>${esc(p.title)}</b><div class="small muted">${esc(c?.name || "")} · ${esc(projectById(p.project_id)?.name || "")}${p.media?.length > 1 ? ` · ${p.media.length} médií` : ""}</div></td>
+        <td class="c-main"><b>${esc(p.title)}</b><div class="small muted">${esc(c?.name || "")} · ${esc(projectById(p.project_id)?.name || "")}${p.media?.length > 1 ? ` · ${t("{n} médií", { n: p.media.length })}` : ""}</div></td>
         <td class="c-net">${netBadge(p.network)}</td><td class="c-fmt">${FORMATS[p.format] || ""}</td><td class="c-date">${fmtDT(p.scheduled_at)}</td><td class="c-st">${statusBadge(p.status)}</td></tr>`; }).join("")}
       </tbody></table>` : `<div class="empty"><div class="big">${icon("posts")}</div>Žádné příspěvky neodpovídají filtru.</div>`;
     bindPostClicks($("#postTable")); hydrateMedia($("#postTable"));
@@ -539,7 +542,7 @@ function viewPosts(v) {
   $("#fnet").onchange = (e) => { S.filters.network = e.target.value; draw(); };
   $("#newPost") && ($("#newPost").onclick = () => postModal(null));
   $("#csv").onclick = () => {
-    const rows = [["Klient", "Projekt", "Název", "Síť", "Formát", "Datum publikace", "Stav", "Text", "Hashtagy"]];
+    const rows = [["Klient", "Projekt", "Název", "Síť", "Formát", "Datum publikace", "Stav", "Text", "Hashtagy"].map((h) => t(h))];
     filteredPosts().forEach((p) => rows.push([clientOf(p.project_id)?.name, projectById(p.project_id)?.name, p.title, NETWORKS[p.network]?.label, FORMATS[p.format], fmtDT(p.scheduled_at), STATUSES[p.status], p.content, p.hashtags]));
     const csv = "﻿" + rows.map((r) => r.map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
     const a = document.createElement("a");
@@ -555,9 +558,9 @@ function previewHTML(d, client) {
   const text = esc(d.content || "").replace(/(#[\p{L}\d_]+)/gu, '<span class="hs">$1</span>');
   const tags = esc(d.hashtags || "").replace(/(#[\p{L}\d_]+)/gu, '<span class="hs">$1</span>');
   const m = d.media?.[0];
-  return `<div class="preview-label">Náhled – ${NETWORKS[d.network]?.label || ""} · ${FORMATS[d.format] || ""}</div>
+  return `<div class="preview-label">${t("Náhled")} – ${NETWORKS[d.network]?.label || ""} · ${FORMATS[d.format] || ""}</div>
     <div class="preview"><div class="ph"><div class="av" style="background:${client?.color || "#6366f1"}">${initials(client?.name)}</div>
-      <div><b>${esc(client?.name || "Klient")}</b><div class="small muted">${d.scheduled_at ? fmtDT(d.scheduled_at) : "nenaplánováno"}</div></div></div>
+      <div><b>${esc(client?.name || t("Klient"))}</b><div class="small muted">${d.scheduled_at ? fmtDT(d.scheduled_at) : t("nenaplánováno")}</div></div></div>
       ${m ? `<div class="pm">${m.type?.startsWith("video") ? `<video data-media="${esc(m.path)}" controls playsinline></video>` : `<img data-media="${esc(m.path)}" alt="">`}${d.media.length > 1 ? `<span class="count">1/${d.media.length}</span>` : ""}</div>` : ""}
       <div class="pt">${text || `<span class="muted">Text příspěvku…</span>`}${tags ? "\n\n" + tags : ""}</div></div>`;
 }
@@ -641,7 +644,7 @@ async function postModal(post, preset = {}) {
     const len = (d.content + (d.hashtags ? "\n\n" + d.hashtags : "")).length;
     const lim = NETWORKS[d.network].limit;
     const c = $("#counter", m.el);
-    c.textContent = `${len} / ${lim.toLocaleString("cs-CZ")} znaků (${NETWORKS[d.network].label})`;
+    c.textContent = `${len} / ${lim.toLocaleString(LOCALE)} ${t("znaků")} (${NETWORKS[d.network].label})`;
     c.classList.toggle("over", len > lim);
     $("#preview", m.el).innerHTML = previewHTML(d, clientOf(d.project_id));
     hydrateMedia($("#preview", m.el));
@@ -656,15 +659,15 @@ async function postModal(post, preset = {}) {
   const addFiles = async (files) => {
     const cid = clientOf(d.project_id)?.id;
     for (const file of files) {
-      if (!/^(image|video)\//.test(file.type)) { toast(`${file.name}: podporovány jsou jen obrázky a videa.`, "err"); continue; }
-      if (file.size > MAX_UPLOAD_MB * 1048576) { toast(`${file.name} je větší než ${MAX_UPLOAD_MB} MB.`, "err"); continue; }
+      if (!/^(image|video)\//.test(file.type)) { toast(`${file.name}: ${t("podporovány jsou jen obrázky a videa.")}`, "err"); continue; }
+      if (file.size > MAX_UPLOAD_MB * 1048576) { toast(t("{f} je větší než {n} MB.", { f: file.name, n: MAX_UPLOAD_MB }), "err"); continue; }
       const ph = document.createElement("div");
       ph.className = "media-item"; ph.innerHTML = `<div class="prog">Nahrávám…</div>`;
       $("#mediaGrid", m.el).append(ph);
       try {
         const meta = await api.upload(cid, d.id, file);
         uploaded.push(meta); d.media.push(meta);
-      } catch (e) { toast(`Nahrání ${file.name} selhalo: ${e.message}`, "err"); }
+      } catch (e) { toast(t("Nahrání {f} selhalo: {e}", { f: file.name, e: t(e.message) }), "err"); }
     }
     drawMedia(); update();
   };
@@ -697,20 +700,20 @@ async function postModal(post, preset = {}) {
     if ($("#notifyChk", m.el).checked) {
       try {
         const r = await api.notify(d.id, d.status === "review" ? "new" : "status");
-        toast(r?.skipped ? "E-mail neodeslán (klient má notifikace vypnuté nebo nemá e-mail)." : r?.ok === false ? "E-mail se nepodařilo odeslat: " + r.error : "Klientovi byl odeslán e-mail.", r?.ok === false ? "err" : "ok");
-      } catch (err) { toast("E-mail se nepodařilo odeslat: " + err.message, "err"); }
+        toast(r?.skipped ? "E-mail neodeslán (klient má notifikace vypnuté nebo nemá e-mail)." : r?.ok === false ? t("E-mail se nepodařilo odeslat: ") + r.error : "Klientovi byl odeslán e-mail.", r?.ok === false ? "err" : "ok");
+      } catch (err) { toast(t("E-mail se nepodařilo odeslat: ") + err.message, "err"); }
     } else toast("Příspěvek uložen", "ok");
     m.close(); refresh();
   };
   $("#delPost", m.el) && ($("#delPost", m.el).onclick = async () => {
-    if (!(await confirmDialog(`Opravdu smazat příspěvek „${esc(d.title)}“?`))) return;
+    if (!(await confirmDialog(t("Opravdu smazat příspěvek „{x}“?", { x: esc(d.title) })))) return;
     await guarded(() => api.remove("posts", d.id), "Příspěvek smazán");
     (post.media || []).forEach((x) => api.removeMedia(x.path));
     saved = true; m.close(); refresh();
   });
   $("#dupPost", m.el) && ($("#dupPost", m.el).onclick = () => {
     m.close();
-    const copy = { ...post, id: undefined, title: post.title + " (kopie)", status: "draft", media: [] };
+    const copy = { ...post, id: undefined, title: post.title + " (" + t("kopie") + ")", status: "draft", media: [] };
     postModalFrom(copy);
   });
 }
@@ -735,7 +738,7 @@ async function clientPostModal(post) {
         <div><div class="small muted">Síť / formát</div>${netBadge(post.network)} · ${FORMATS[post.format]}</div>
         <div><div class="small muted">Publikace</div><b>${fmtDT(post.scheduled_at)}</b></div>
       </div>
-      ${post.media?.length ? `<div class="small muted">Média (${post.media.length})</div><div class="media-grid">${post.media.map((x) => `<a class="media-item" data-media="${esc(x.path)}" target="_blank" rel="noopener" title="Otevřít ${esc(x.name)}">${mediaTag(x)}${x.type?.startsWith("video") ? `<span class="vbadge">▶ video</span>` : ""}</a>`).join("")}</div>` : ""}
+      ${post.media?.length ? `<div class="small muted">${t("Média")} (${post.media.length})</div><div class="media-grid">${post.media.map((x) => `<a class="media-item" data-media="${esc(x.path)}" target="_blank" rel="noopener" title="${t("Otevřít")} ${esc(x.name)}">${mediaTag(x)}${x.type?.startsWith("video") ? `<span class="vbadge">▶ video</span>` : ""}</a>`).join("")}</div>` : ""}
       ${post.status === "review" ? `<div class="card note" style="margin-top:16px"><h3>Schválení příspěvku</h3>
         <textarea id="reviewNote" placeholder="Volitelný komentář (např. co upravit)…" style="min-height:60px"></textarea>
         <div class="row" style="margin-top:10px"><button class="btn success" id="approve" style="flex:1">${icon("check", "sm")} Schválit</button><button class="btn danger" id="reject" style="flex:1">Vrátit k úpravě</button></div></div>` : ""}
@@ -766,9 +769,9 @@ function planCard(pl) {
   return `<div class="card click" data-plan="${pl.id}">
     <h3><span class="color-dot" style="background:${c?.color}"></span>${esc(pl.title)}</h3>
     <div class="small muted">${esc(c?.name || "")} · ${esc(pr?.name || "")}</div>
-    <div class="small" style="margin:8px 0">${fmtDate(pl.period_start)} – ${fmtDate(pl.period_end)} · rozpočet ${fmtMoney(pl.budget)}</div>
+    <div class="small" style="margin:8px 0">${fmtDate(pl.period_start)} – ${fmtDate(pl.period_end)} · ${t("rozpočet")} ${fmtMoney(pl.budget)}</div>
     <div class="tags" style="margin-bottom:10px">${(pl.channels || []).map((n) => netBadge(n)).join(" ")}</div>
-    <div class="row small"><span>${done} / ${posts.length} publikováno</span></div>
+    <div class="row small"><span>${done} / ${posts.length} ${t("publikováno")}</span></div>
     <div class="progress" style="margin-top:5px"><i style="width:${posts.length ? (done / posts.length) * 100 : 0}%"></i></div></div>`;
 }
 function viewPlans(v) {
@@ -803,7 +806,7 @@ function viewPlanDetail(v, id) {
     <div class="card"><h3>Rozložení obsahu</h3><div class="bars">${byNet.map(([n, k]) => `<div class="bar-row"><span>${NETWORKS[n]?.label}</span><div class="bar"><i style="width:${posts.length ? (k / posts.length) * 100 : 0}%;background:${NETWORKS[n]?.color}"></i></div><b>${k}</b></div>`).join("")}</div>
       <h3 style="margin-top:18px">Stavy</h3><div class="status-list">${Object.keys(STATUSES).map((s) => [s, posts.filter((p) => p.status === s).length]).filter(([, k]) => k).map(([s, k]) => `<span class="it">${statusBadge(s)}<b>${k}</b></span>`).join("") || `<span class="muted">—</span>`}</div></div>
   </div>
-  <div class="card" style="margin-top:16px"><h3>Harmonogram příspěvků (${posts.length})</h3>${timeline(posts, "Do plánu zatím nejsou přiřazeny žádné příspěvky.")}</div>`;
+  <div class="card" style="margin-top:16px"><h3>${t("Harmonogram příspěvků")} (${posts.length})</h3>${timeline(posts, "Do plánu zatím nejsou přiřazeny žádné příspěvky.")}</div>`;
   bindPostClicks(v);
   $("#editPlan") && ($("#editPlan").onclick = () => planModal(pl));
   $("#addPost") && ($("#addPost").onclick = () => postModal(null, { project_id: pl.project_id, media_plan_id: pl.id, date: pl.period_start && new Date(pl.period_start) > new Date() ? pl.period_start : undefined }));
@@ -836,7 +839,7 @@ function planModal(pl) {
     m.close(); await loadData(); location.hash = "#/plans/" + r.id; route();
   };
   $("#delPlan", m.el) && ($("#delPlan", m.el).onclick = async () => {
-    if (!(await confirmDialog(`Smazat mediaplán „${esc(pl.title)}“? Příspěvky zůstanou zachovány.`))) return;
+    if (!(await confirmDialog(t("Smazat mediaplán „{x}“? Příspěvky zůstanou zachovány.", { x: esc(pl.title) })))) return;
     await guarded(() => api.remove("media_plans", pl.id), "Mediaplán smazán");
     m.close(); location.hash = "#/plans"; refresh();
   });
@@ -857,7 +860,7 @@ function viewProjects(v) {
       <div class="small muted"><span class="color-dot" style="background:${c?.color}"></span> ${esc(c?.name || "")}</div>
       ${p.description ? `<p class="small">${esc(p.description)}</p>` : ""}
       <div class="small" style="margin-top:8px">${fmtDate(p.start_date)} – ${fmtDate(p.end_date)} · ${fmtMoney(p.budget)}</div>
-      <div class="small muted" style="margin-top:4px">${plans.length} mediaplánů · ${posts.length} příspěvků</div>
+      <div class="small muted" style="margin-top:4px">${t("{a} mediaplánů · {b} příspěvků", { a: plans.length, b: posts.length })}</div>
       <div class="row" style="margin-top:10px"><button class="btn sm" data-open="${p.id}">Zobrazit obsah</button></div></div>`;
   }).join("")}</div>` : `<div class="card empty"><div class="big">${icon("projects")}</div>Zatím žádné projekty.</div>`}`;
   $$("[data-open]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); const p = projectById(b.dataset.open); setScope(p.client_id, p.id); location.hash = "#/calendar"; }));
@@ -888,7 +891,7 @@ function projectModal(p) {
     m.close(); refresh();
   };
   $("#delProj", m.el) && ($("#delProj", m.el).onclick = async () => {
-    if (!(await confirmDialog(`Smazat projekt „${esc(p.name)}“ včetně všech jeho mediaplánů a příspěvků?`))) return;
+    if (!(await confirmDialog(t("Smazat projekt „{x}“ včetně všech jeho mediaplánů a příspěvků?", { x: esc(p.name) })))) return;
     await guarded(() => api.remove("projects", p.id), "Projekt smazán");
     if (S.projectId === p.id) setScope(S.clientId, "all");
     m.close(); refresh();
@@ -977,7 +980,7 @@ function clientModal(c) {
   };
   if (!isNew) {
     $("#delClient", m.el).onclick = async () => {
-      if (!(await confirmDialog(`Smazat klienta „${esc(c.name)}“ včetně všech projektů, mediaplánů a příspěvků? Tuto akci nelze vrátit.`))) return;
+      if (!(await confirmDialog(t("Smazat klienta „{x}“ včetně všech projektů, mediaplánů a příspěvků? Tuto akci nelze vrátit.", { x: esc(c.name) })))) return;
       await guarded(() => api.remove("clients", c.id), "Klient smazán");
       if (S.clientId === c.id) setScope("all", "all");
       m.close(); refresh();
@@ -1006,6 +1009,23 @@ function clientModal(c) {
 // ---------------------------------------------------------------------
 //  Nastavení
 // ---------------------------------------------------------------------
+function appearanceCard() {
+  const th = getTheme();
+  return `<div class="card"><h3>${icon("sun", "sm")} Vzhled a jazyk</h3>
+    <div class="pref"><div class="pref-l">Vzhled<div class="small muted">Platí pro toto zařízení.</div></div>
+      <div class="seg" id="themeSeg">${[["light", "Světlý"], ["dark", "Tmavý"], ["auto", "Podle zařízení"]].map(([k, l]) => `<button type="button" class="btn ${th === k ? "on" : ""}" data-theme-set="${k}">${l}</button>`).join("")}</div></div>
+    <div class="pref"><div class="pref-l">Jazyk / Sprache</div>
+      <div class="seg">${langButtons()}</div></div></div>`;
+}
+const langButtons = (short) => [["cs", short ? "CZ" : "Čeština"], ["de", short ? "DE" : "Deutsch"]].map(([k, l]) => `<button type="button" class="btn ${LANG === k ? "on" : ""}" data-lang-set="${k}" translate="no">${l}</button>`).join("");
+function bindAppearance(root) {
+  $$("[data-theme-set]", root).forEach((b) => (b.onclick = () => {
+    setTheme(b.dataset.themeSet);
+    $$("[data-theme-set]", root).forEach((x) => x.classList.toggle("on", x === b));
+  }));
+  $$("[data-lang-set]", root).forEach((b) => (b.onclick = () => { if (b.dataset.langSet !== LANG) { setLang(b.dataset.langSet); location.reload(); } }));
+}
+
 async function viewSettings(v) {
   if (!S.isAdmin) {
     const c = S.clients.find((x) => x.id === S.profile.client_id);
@@ -1016,8 +1036,10 @@ async function viewSettings(v) {
         <ul class="small" style="margin-top:12px;padding-left:18px">
           <li>Nový příspěvek ke schválení: <b>${c?.notify_new_post ? "zapnuto" : "vypnuto"}</b></li>
           <li>Změna stavu a komentáře: <b>${c?.notify_status_change ? "zapnuto" : "vypnuto"}</b></li>
-          <li>Připomínka před publikací: <b>${c?.notify_reminder ? "zapnuto" : "vypnuto"}</b></li></ul></div></div>`;
+          <li>Připomínka před publikací: <b>${c?.notify_reminder ? "zapnuto" : "vypnuto"}</b></li></ul></div>
+      ${appearanceCard()}</div>`;
     $("#pw").onclick = () => passwordModal();
+    bindAppearance(v);
     return;
   }
   const [st, log] = await Promise.all([api.getSettings(), api.notificationLog().catch(() => [])]);
@@ -1030,13 +1052,17 @@ async function viewSettings(v) {
       <label class="field">Připomínka před publikací (hodin)<input type="number" min="1" max="168" name="reminder_hours" value="${esc(st.reminder_hours || "24")}"></label>
       <div class="full"><button class="btn primary">Uložit nastavení</button></div>
     </form>
-    <div class="card"><h3>Můj účet</h3><p><b>${esc(S.profile.full_name || "")}</b><br><span class="muted">${esc(S.profile.email || "")}</span></p><button class="btn" id="pw">Změnit heslo</button></div>
+    <div class="grid" style="align-content:start">
+      <div class="card"><h3>Můj účet</h3><p><b>${esc(S.profile.full_name || "")}</b><br><span class="muted">${esc(S.profile.email || "")}</span></p><button class="btn" id="pw">Změnit heslo</button></div>
+      ${appearanceCard()}
+    </div>
   </div>
   <div class="card" style="margin-top:16px"><h3>Historie odeslaných e-mailů</h3>
     ${log.length ? `<div class="table-wrap"><table class="t cards"><thead><tr><th>Čas</th><th>Typ</th><th>Příjemci</th><th>Výsledek</th></tr></thead><tbody>
     ${log.map((l) => `<tr><td class="small c-main">${fmtDT(l.created_at)}</td><td data-label="Typ">${esc({ new: "Ke schválení", status: "Změna stavu", "client-status": "Reakce klienta", comment: "Komentář", reminder: "Připomínka" }[l.kind] || l.kind)}</td><td class="small" data-label="Příjemci"><div style="overflow-wrap:anywhere">${(l.recipients || []).map(esc).join(", ")}</div></td><td data-label="Výsledek"><div>${l.ok ? `<span class="badge st-approved">Odesláno</span>` : `<span class="badge st-rejected">Chyba</span>`} <span class="small muted">${esc(l.error || "")}</span></div></td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Zatím nebyly odeslány žádné e-maily.</div>`}</div>`;
   $("#pw").onclick = () => passwordModal();
+  bindAppearance(v);
   $("#setForm").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1050,7 +1076,7 @@ async function viewSettings(v) {
 async function boot() {
   let sess;
   try { sess = await api.session(); }
-  catch (e) { toast("Nepodařilo se připojit k databázi: " + e.message, "err"); }
+  catch (e) { toast(t("Nepodařilo se připojit k databázi: ") + e.message, "err"); }
   if (!sess) return renderLogin();
   if (!sess.profile) {
     $("#root").innerHTML = `<div class="login-wrap"><div class="login-card"><h2>Účet nemá profil</h2><p>Váš účet zatím není v portálu nastaven. Kontaktujte administrátora.</p><button class="btn" id="out">Odhlásit</button></div></div>`;
@@ -1059,10 +1085,11 @@ async function boot() {
   }
   S.profile = sess.profile;
   S.isAdmin = sess.profile.role === "admin";
-  try { await loadData(); } catch (e) { return toast("Chyba při načítání dat: " + e.message, "err"); }
+  try { await loadData(); } catch (e) { return toast(t("Chyba při načítání dat: ") + e.message, "err"); }
   renderShell();
   route();
 }
+startAutoTranslate();
 window.addEventListener("hashchange", route);
 api.onAuth((ev) => { if (ev === "PASSWORD_RECOVERY") setTimeout(() => passwordModal("Nastavte si nové heslo"), 500); });
 boot();
