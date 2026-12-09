@@ -141,7 +141,7 @@ function seed() {
       const net = ci === 2 ? (i % 2 ? "linkedin" : "facebook") : nets[(i + ci) % nets.length];
       const post = {
         id: uid(), project_id: i < 5 ? p.id : p2.id, media_plan_id: i < 5 ? plan.id : plan2.id,
-        title: idea[0] + (i >= 4 ? " II" : ""), network: net, format: formats[(i + ci) % formats.length],
+        title: idea[0] + (i >= 4 ? " II" : ""), network: net, networks: net === "instagram" && i % 2 === 0 ? ["instagram", "facebook"] : [net], format: formats[(i + ci) % formats.length],
         content: `${idea[1]} ${idea[0]}!\n\nPřipravili jsme pro vás něco nového. Přijďte se podívat a dejte nám vědět, co říkáte. 👇`,
         hashtags: "#" + c.name.toLowerCase().replace(/[^a-z]+/g, "") + " #novinka #praha",
         scheduled_at: d(off, 9 + (i % 4) * 3, i % 2 ? 30 : 0), status: st,

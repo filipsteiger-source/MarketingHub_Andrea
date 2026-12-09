@@ -44,6 +44,12 @@ const startOfWeek = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.se
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const statusBadge = (s) => `<span class="badge st-${s}">${STATUSES[s] || s}</span>`;
 const netBadge = (n) => `<span class="net"><i style="background:${NETWORKS[n]?.color || "#999"}"></i>${NETWORKS[n]?.label || n}</span>`;
+// Příspěvek může jít na více sítí najednou (posts.networks); starší data mají jen posts.network
+const netsOf = (p) => (Array.isArray(p?.networks) && p.networks.length ? p.networks : p?.network ? [p.network] : []);
+const hasNet = (p, n) => netsOf(p).includes(n);
+const netBadges = (p) => `<span class="nets">${netsOf(p).map(netBadge).join("")}</span>`;
+const netLabels = (p) => netsOf(p).map((n) => NETWORKS[n]?.label || n).join(" + ");
+const sortNets = (list) => Object.keys(NETWORKS).filter((k) => list.includes(k));
 const options = (obj, sel) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${esc(typeof v === "object" ? v.label : v)}</option>`).join("");
 const ICONS = {
   dashboard: '<rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/>',
@@ -366,7 +372,7 @@ function timeline(posts, empty = "Žádné příspěvky") {
     return `<div class="tl-item" data-post="${p.id}">
       <div class="tl-date">${d ? `<b>${d.getDate()}. ${d.getMonth() + 1}.</b>${d.toLocaleDateString(LOCALE, { weekday: "short" })} ${fmtTime(d)}` : "<b>—</b>bez data"}</div>
       <div><div class="tl-title">${esc(p.title)}</div>
-        <div class="row small" style="gap:8px;margin-top:3px">${netBadge(p.network)} <span class="muted">${FORMATS[p.format] || ""}</span> ${statusBadge(p.status)}
+        <div class="row small" style="gap:8px;margin-top:3px">${netBadges(p)} <span class="muted">${FORMATS[p.format] || ""}</span> ${statusBadge(p.status)}
         ${S.isAdmin && S.clientId === "all" ? `<span class="muted cl-inline">${clientAv(c, "xs")} ${esc(c?.name)}</span>` : ""}</div></div>
     </div>`;
   }).join("")}</div>`;
@@ -520,7 +526,7 @@ const W = {
       </div></div>`;
   },
   networks: (c) => {
-    const rows = Object.keys(NETWORKS).map((n) => ({ label: NETWORKS[n].label, value: c.monthPosts.filter((p) => p.network === n).length, color: netColor(n) })).filter((r) => r.value).sort((a, b) => b.value - a.value);
+    const rows = Object.keys(NETWORKS).map((n) => ({ label: NETWORKS[n].label, value: c.monthPosts.filter((p) => hasNet(p, n)).length, color: netColor(n) })).filter((r) => r.value).sort((a, b) => b.value - a.value);
     return rows.length ? hbars(rows) : `<div class="empty">Tento měsíc zatím nic</div>`;
   },
   posts_trend: (c) => {
@@ -528,7 +534,7 @@ const W = {
     for (let i = 5; i >= -1; i--) {
       const a = new Date(c.now.getFullYear(), c.now.getMonth() - i, 1), b = new Date(c.now.getFullYear(), c.now.getMonth() - i + 1, 1);
       const list = c.posts.filter((p) => c.inRange(p, a, b));
-      const nets = Object.keys(NETWORKS).map((n) => ({ n, value: list.filter((p) => p.network === n).length })).filter((x) => x.value);
+      const nets = Object.keys(NETWORKS).map((n) => ({ n, value: list.filter((p) => hasNet(p, n)).length })).filter((x) => x.value);
       cols.push({ label: a.toLocaleDateString(LOCALE, { month: "short" }), current: i === 0, parts: nets.map((x) => ({ value: x.value, color: netColor(x.n) })),
         tip: [a.toLocaleDateString(LOCALE, { month: "long", year: "numeric" }), t("{n} příspěvků", { n: list.length }), ...nets.map((x) => `${NETWORKS[x.n].label}: ${x.value}`)].join("\n") });
     }
@@ -542,7 +548,7 @@ const W = {
       const list = c.posts.filter((p) => p.scheduled_at && dayKey(p.scheduled_at) === k);
       return `<div class="ws-day ${k === today ? "today" : ""} ${k < today ? "past" : ""}">
         <div class="ws-h"><span>${DOW[i]}</span><b>${d.getDate()}</b></div>
-        ${list.slice(0, 3).map((p) => `<div class="ws-post" data-post="${p.id}" style="--c:${netColor(p.network)}"><span class="ws-t">${fmtTime(p.scheduled_at)}</span><span class="ws-n">${esc(p.title)}</span><span class="ws-st" style="background:${STATUS_COLORS[p.status]}" title="${esc(STATUSES[p.status])}"></span></div>`).join("")}
+        ${list.slice(0, 3).map((p) => `<div class="ws-post" data-post="${p.id}" style="--c:${netColor(netsOf(p)[0])}"><span class="ws-t">${fmtTime(p.scheduled_at)}</span><span class="ws-n">${esc(p.title)}</span><span class="ws-st" style="background:${STATUS_COLORS[p.status]}" title="${esc(STATUSES[p.status])}"></span></div>`).join("")}
         ${list.length > 3 ? `<a href="#/calendar" class="ws-more">${t("+{n} další", { n: list.length - 3 })}</a>` : ""}
         ${!list.length ? `<div class="ws-empty">–</div>` : ""}</div>`;
     }).join("")}</div>`;
@@ -744,7 +750,7 @@ function sortable(container, onEnd) {
 //  Kalendář
 // ---------------------------------------------------------------------
 function viewCalendar(v) {
-  const posts = scopedPosts().filter((p) => !S.filters.network || p.network === S.filters.network);
+  const posts = scopedPosts().filter((p) => !S.filters.network || hasNet(p, S.filters.network));
   const ref = S.cal;
   const mobile = isMobile();
   let days, title;
@@ -770,10 +776,10 @@ function viewCalendar(v) {
     const inMonth = days.filter((d) => d.getMonth() === ref.getMonth()).map(dayKey);
     S.calSel = inMonth.includes(today) ? today : inMonth[0];
   }
-  const chip = (p) => `<div class="chip" style="--c:${NETWORKS[p.network]?.color}" data-post="${p.id}" ${S.isAdmin && !mobile ? 'draggable="true"' : ""}>
+  const chip = (p) => `<div class="chip" style="--c:${NETWORKS[netsOf(p)[0]]?.color}" data-post="${p.id}" ${S.isAdmin && !mobile ? 'draggable="true"' : ""}>
     <span class="ct">${fmtTime(p.scheduled_at)} ${esc(p.title)}</span>
-    <span class="cm">${NETWORKS[p.network]?.label} · ${STATUSES[p.status]}${showClient ? " · " + esc(clientOf(p.project_id)?.name || "") : ""}</span></div>`;
-  const dots = (list) => list.length ? `<div class="dots">${list.slice(0, 4).map((p) => `<i style="--c:${NETWORKS[p.network]?.color}"></i>`).join("")}${list.length > 4 ? `<em class="more">+</em>` : ""}</div>` : "";
+    <span class="cm">${esc(netLabels(p))} · ${STATUSES[p.status]}${showClient ? " · " + esc(clientOf(p.project_id)?.name || "") : ""}</span></div>`;
+  const dots = (list) => list.length ? `<div class="dots">${list.slice(0, 4).map((p) => `<i style="--c:${NETWORKS[netsOf(p)[0]]?.color}"></i>`).join("")}${list.length > 4 ? `<em class="more">+</em>` : ""}</div>` : "";
   const longDay = (k) => { const t = new Date(k + "T12:00").toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" }); return t[0].toUpperCase() + t.slice(1); };
 
   let body;
@@ -873,7 +879,7 @@ function viewCalendar(v) {
 function filteredPosts() {
   const f = S.filters, now = new Date(), q = f.q.trim().toLowerCase();
   let list = scopedPosts().filter((p) =>
-    (!f.status || p.status === f.status) && (!f.network || p.network === f.network) &&
+    (!f.status || p.status === f.status) && (!f.network || hasNet(p, f.network)) &&
     (!q || `${p.title} ${p.content} ${p.hashtags}`.toLowerCase().includes(q)) &&
     (f.when === "all" || (f.when === "upcoming" ? !p.scheduled_at || new Date(p.scheduled_at) >= addDays(now, -1) : p.scheduled_at && new Date(p.scheduled_at) < now)));
   if (f.when === "past") list = list.reverse();
@@ -898,7 +904,7 @@ function viewPosts(v) {
       ${list.map((p) => { const c = clientOf(p.project_id); return `<tr class="click" data-post="${p.id}">
         <td class="c-th">${p.media?.[0] ? mediaTag(p.media[0], "thumb") : `<div class="thumb">${icon("posts", "sm")}</div>`}</td>
         <td class="c-main"><b>${esc(p.title)}</b><div class="small muted">${esc(c?.name || "")} · ${esc(projectById(p.project_id)?.name || "")}${p.media?.length > 1 ? ` · ${t("{n} médií", { n: p.media.length })}` : ""}${S.isAdmin && p.estimate_hours ? ` · ${t("odhad {h}", { h: fmtHours(p.estimate_hours) })}` : ""}</div></td>
-        <td class="c-net">${netBadge(p.network)}</td><td class="c-fmt">${FORMATS[p.format] || ""}</td><td class="c-date">${fmtDT(p.scheduled_at)}</td><td class="c-st">${statusBadge(p.status)}</td></tr>`; }).join("")}
+        <td class="c-net">${netBadges(p)}</td><td class="c-fmt">${FORMATS[p.format] || ""}</td><td class="c-date">${fmtDT(p.scheduled_at)}</td><td class="c-st">${statusBadge(p.status)}</td></tr>`; }).join("")}
       </tbody></table>` : `<div class="empty"><div class="big">${icon("posts")}</div>Žádné příspěvky neodpovídají filtru.</div>`;
     bindPostClicks($("#postTable")); hydrateMedia($("#postTable"));
   };
@@ -910,7 +916,7 @@ function viewPosts(v) {
   $("#newPost") && ($("#newPost").onclick = () => postModal(null));
   $("#csv").onclick = () => {
     const rows = [["Klient", "Projekt", "Název", "Síť", "Formát", "Datum publikace", "Stav", "Text", "Hashtagy"].map((h) => t(h))];
-    filteredPosts().forEach((p) => rows.push([clientOf(p.project_id)?.name, projectById(p.project_id)?.name, p.title, NETWORKS[p.network]?.label, FORMATS[p.format], fmtDT(p.scheduled_at), STATUSES[p.status], p.content, p.hashtags]));
+    filteredPosts().forEach((p) => rows.push([clientOf(p.project_id)?.name, projectById(p.project_id)?.name, p.title, netLabels(p), FORMATS[p.format], fmtDT(p.scheduled_at), STATUSES[p.status], p.content, p.hashtags]));
     const csv = "﻿" + rows.map((r) => r.map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(";")).join("\n");
     const a = document.createElement("a");
     a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
@@ -925,7 +931,7 @@ function previewHTML(d, client) {
   const text = esc(d.content || "").replace(/(#[\p{L}\d_]+)/gu, '<span class="hs">$1</span>');
   const tags = esc(d.hashtags || "").replace(/(#[\p{L}\d_]+)/gu, '<span class="hs">$1</span>');
   const m = d.media?.[0];
-  return `<div class="preview-label">${t("Náhled")} – ${NETWORKS[d.network]?.label || ""} · ${FORMATS[d.format] || ""}</div>
+  return `<div class="preview-label">${t("Náhled")} – ${esc(netLabels(d))} · ${FORMATS[d.format] || ""}</div>
     <div class="preview"><div class="ph">${clientAv(client, "md")}
       <div><b>${esc(client?.name || t("Klient"))}</b><div class="small muted">${d.scheduled_at ? fmtDT(d.scheduled_at) : t("nenaplánováno")}</div></div></div>
       ${m ? `<div class="pm">${m.type?.startsWith("video") ? `<video data-media="${esc(m.path)}" controls playsinline></video>` : `<img data-media="${esc(m.path)}" alt="">`}${d.media.length > 1 ? `<span class="count">1/${d.media.length}</span>` : ""}</div>` : ""}
@@ -972,9 +978,11 @@ async function postModal(post, preset = {}) {
   const defDate = preset.date ? new Date(preset.date + "T10:00").toISOString() : null;
   const d = post ? JSON.parse(JSON.stringify(post)) : {
     id: uid(), project_id: defProjectFor(defClient), media_plan_id: preset.media_plan_id || null, title: "", content: "", hashtags: "",
-    network: "instagram", format: "post", scheduled_at: defDate, status: "draft", media: [], estimate_hours: null,
+    network: "instagram", networks: ["instagram"], format: "post", scheduled_at: defDate, status: "draft", media: [], estimate_hours: null,
   };
   d.client_id = defClient || "";
+  d.networks = netsOf(d);
+  const hadNetworks = !!post && "networks" in post;
   const uploaded = [];
   const note = isNew ? "" : await api.getNote(d.id).catch(() => "");
   const clientOptions = () => `${d.client_id ? "" : `<option value="">— ${t("vyberte klienta")} —</option>`}` + S.clients.filter((c) => !c.archived || c.id === d.client_id).map((c) => `<option value="${c.id}" ${c.id === d.client_id ? "selected" : ""}>${esc(c.name)}</option>`).join("");
@@ -991,7 +999,8 @@ async function postModal(post, preset = {}) {
         <label class="field">Projekt<select name="project_id">${projectOptions()}</select></label>
         <label class="field">Mediaplán<select name="media_plan_id">${planOptions()}</select></label>
         <label class="field">Stav<select name="status">${options(STATUSES, d.status)}</select></label>
-        <label class="field">Sociální síť<select name="network">${options(NETWORKS, d.network)}</select></label>
+        <div class="field full">Sociální sítě <span class="hint">můžete vybrat více – jeden příspěvek pro všechny</span>
+          <div class="net-picks">${Object.entries(NETWORKS).map(([k, n]) => `<label class="net-pick" style="--c:${netColor(k)}"><input type="checkbox" name="networks" value="${k}" ${d.networks.includes(k) ? "checked" : ""}><i></i>${esc(n.label)}</label>`).join("")}</div></div>
         <label class="field">Formát<select name="format">${options(FORMATS, d.format)}</select></label>
         <label class="field">Datum a čas publikace<input type="datetime-local" name="scheduled_at" value="${toLocalInput(d.scheduled_at)}"></label>
         <label class="field">Odhad pracnosti (h)<input type="number" name="estimate_hours" min="0" step="0.25" inputmode="decimal" value="${d.estimate_hours ?? ""}" placeholder="např. 2"></label>
@@ -1021,14 +1030,17 @@ async function postModal(post, preset = {}) {
   const read = () => {
     const fd = new FormData(f);
     const est = fd.get("estimate_hours");
-    Object.assign(d, { client_id: fd.get("client_id"), estimate_hours: est === "" || est === null ? null : Number(est), title: fd.get("title"), project_id: fd.get("project_id"), media_plan_id: fd.get("media_plan_id") || null, network: fd.get("network"), format: fd.get("format"), scheduled_at: fromLocalInput(fd.get("scheduled_at")), status: fd.get("status"), content: fd.get("content"), hashtags: fd.get("hashtags") });
+    Object.assign(d, { client_id: fd.get("client_id"), estimate_hours: est === "" || est === null ? null : Number(est), title: fd.get("title"), project_id: fd.get("project_id"), media_plan_id: fd.get("media_plan_id") || null, networks: sortNets(fd.getAll("networks")), format: fd.get("format"), scheduled_at: fromLocalInput(fd.get("scheduled_at")), status: fd.get("status"), content: fd.get("content"), hashtags: fd.get("hashtags") });
+    d.network = d.networks[0] || d.network;
   };
   const update = () => {
     read();
     const len = (d.content + (d.hashtags ? "\n\n" + d.hashtags : "")).length;
-    const lim = NETWORKS[d.network].limit;
+    // limit podle nejpřísnější vybrané sítě
+    const strict = netsOf(d).reduce((a, n) => (NETWORKS[n].limit < NETWORKS[a].limit ? n : a), netsOf(d)[0] || "other");
+    const lim = NETWORKS[strict].limit;
     const c = $("#counter", m.el);
-    c.textContent = `${len} / ${lim.toLocaleString(LOCALE)} ${t("znaků")} (${NETWORKS[d.network].label})`;
+    c.textContent = `${len} / ${lim.toLocaleString(LOCALE)} ${t("znaků")} (${NETWORKS[strict].label})`;
     c.classList.toggle("over", len > lim);
     const cl = S.clients.find((c) => c.id === d.client_id);
     $("#preview", m.el).innerHTML = previewHTML(d, cl);
@@ -1092,11 +1104,14 @@ async function postModal(post, preset = {}) {
   f.onsubmit = async (e) => {
     e.preventDefault(); read();
     if (!d.client_id) return toast("Vyberte klienta.", "err");
+    if (!d.networks.length) return toast("Vyberte alespoň jednu sociální síť.", "err");
     const logHours = Number(new FormData(f).get("log_hours") || 0);
     await guarded(async () => {
       // bez projektu -> obecný projekt klienta (založí se automaticky)
       if (!d.project_id) d.project_id = await generalProject(d.client_id);
       const row = { project_id: d.project_id, media_plan_id: d.media_plan_id, title: d.title, content: d.content, hashtags: d.hashtags, network: d.network, format: d.format, scheduled_at: d.scheduled_at, status: d.status, media: d.media };
+      // více sítí posíláme jen když jsou potřeba (jedna síť funguje i před spuštěním SQL doplnění)
+      if (d.networks.length > 1 || hadNetworks) row.networks = d.networks;
       // odhad posíláme jen když se používá (funguje i před spuštěním SQL doplnění)
       if (d.estimate_hours !== null || (post && "estimate_hours" in post)) row.estimate_hours = d.estimate_hours;
       if (!isNew && post.scheduled_at !== d.scheduled_at) row.reminder_sent_at = null;
@@ -1134,7 +1149,9 @@ async function postModalFrom(tpl) {
   await postModal(null, { project_id: tpl.project_id, media_plan_id: tpl.media_plan_id });
   const f = $("#postForm");
   if (!f) return;
-  for (const k of ["title", "content", "hashtags", "network", "format", "media_plan_id", "estimate_hours"]) if (f.elements[k] && tpl[k] != null) f.elements[k].value = tpl[k];
+  for (const k of ["title", "content", "hashtags", "format", "media_plan_id", "estimate_hours"]) if (f.elements[k] && tpl[k] != null) f.elements[k].value = tpl[k];
+  const nets = netsOf(tpl);
+  $$('input[name="networks"]', f).forEach((x) => (x.checked = nets.includes(x.value)));
   f.elements.scheduled_at.value = toLocalInput(tpl.scheduled_at);
   f.dispatchEvent(new Event("input"));
 }
@@ -1149,7 +1166,7 @@ async function clientPostModal(post) {
       <div class="grid grid-2 keep2" style="gap:12px;margin-bottom:16px">
         <div><div class="small muted">Projekt</div><b>${esc(projectById(post.project_id)?.name || "")}</b></div>
         <div><div class="small muted">Stav</div>${statusBadge(post.status)}</div>
-        <div><div class="small muted">Síť / formát</div>${netBadge(post.network)} · ${FORMATS[post.format]}</div>
+        <div><div class="small muted">${netsOf(post).length > 1 ? t("Sítě / formát") : t("Síť / formát")}</div>${netBadges(post)} · ${FORMATS[post.format]}</div>
         <div><div class="small muted">Publikace</div><b>${fmtDT(post.scheduled_at)}</b></div>
       </div>
       ${post.media?.length ? `<div class="small muted">${t("Média")} (${post.media.length})</div><div class="media-grid">${post.media.map((x) => `<a class="media-item" data-media="${esc(x.path)}" target="_blank" rel="noopener" title="${t("Otevřít")} ${esc(x.name)}">${mediaTag(x)}${x.type?.startsWith("video") ? `<span class="vbadge">▶ video</span>` : ""}</a>`).join("")}</div>` : ""}
@@ -1209,7 +1226,7 @@ function viewPlanDetail(v, id) {
   if (!pl) { v.innerHTML = `<div class="empty">Mediaplán nenalezen. <a href="#/plans">Zpět</a></div>`; return; }
   const posts = S.posts.filter((p) => p.media_plan_id === pl.id);
   const c = clientOf(pl.project_id);
-  const byNet = (pl.channels?.length ? pl.channels : Object.keys(NETWORKS)).map((n) => [n, posts.filter((p) => p.network === n).length]);
+  const byNet = (pl.channels?.length ? pl.channels : Object.keys(NETWORKS)).map((n) => [n, posts.filter((p) => hasNet(p, n)).length]);
   v.innerHTML = `
   <div class="page-head has-back"><a href="#/plans" class="btn ghost sm">${icon("left", "sm")} Mediaplány</a><h1>${esc(pl.title)}</h1><div class="spacer"></div>
     ${S.isAdmin ? `<button class="btn" id="editPlan">Upravit</button><button class="btn primary" id="addPost">${icon("plus", "sm")} Příspěvek do plánu</button>` : ""}</div>
