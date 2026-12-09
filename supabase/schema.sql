@@ -401,3 +401,11 @@ end $$;
 
 grant execute on function public.client_approve_post_work(uuid) to authenticated, service_role;
 grant execute on function public.client_review_post(uuid, text, text, boolean) to authenticated, service_role;
+
+-- ---------------------------------------------------------------------
+--  Logo klienta a odhad pracnosti příspěvku (stejné jako supabase/klienti-logo-odhad.sql)
+-- ---------------------------------------------------------------------
+alter table public.clients
+  add column if not exists logo_path text;
+alter table public.posts
+  add column if not exists estimate_hours numeric(6,2) check (estimate_hours is null or estimate_hours >= 0);
