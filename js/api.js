@@ -146,7 +146,7 @@ function seed() {
         hashtags: "#" + c.name.toLowerCase().replace(/[^a-z]+/g, "") + " #novinka #praha",
         scheduled_at: d(off, 9 + (i % 4) * 3, i % 2 ? 30 : 0), status: st,
         media: [{ path: "demo:" + svgImage(idea[0], c.color, "#1e1b4b", idea[1]), name: "foto.svg", type: "image/svg+xml", size: 1000 }],
-        reminder_sent_at: null, created_by: null, created_at: now.toISOString(), updated_at: now.toISOString(),
+        estimate_hours: [1, 2, 1.5, 3][(i + ci) % 4], reminder_sent_at: null, created_by: null, created_at: now.toISOString(), updated_at: now.toISOString(),
       };
       posts.push(post);
       if (st === "review") comments.push({ id: uid(), post_id: post.id, author_id: "u-admin", author_name: "Administrátorka", body: "Prosím o kontrolu textu, díky!", created_at: now.toISOString() });

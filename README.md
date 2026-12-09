@@ -55,6 +55,7 @@ supabase/schema.sql                databáze, oprávnění, úložiště
 supabase/cron.sql                  automatické připomínky
 supabase/vykazy.sql                doplnění databáze o výkazy práce (pro starší instalace)
 supabase/vykazy-schvalovani.sql    výkazy u příspěvků a odsouhlasení klientem (pro starší instalace)
+supabase/klienti-logo-odhad.sql    logo klienta a odhad pracnosti u příspěvku (pro starší instalace)
 supabase/functions/notify/         edge funkce – e-mailové notifikace
 supabase/functions/admin-users/    edge funkce – účty klientů
 .nojekyll                          pro GitHub Pages
@@ -154,6 +155,8 @@ Otevřete `supabase/cron.sql`, nahraďte `<PROJECT_REF>`, `<ANON_KEY>` a `<CRON_
   `update profiles set role = 'admin', client_id = null where email = 'email@adresa.cz';`
 - **Záloha dat:** Supabase → Database → Backups (u Free tarifu doporučujeme občas export z Table Editoru do CSV), seznam příspěvků lze exportovat i přímo v portálu tlačítkem *Export CSV*.
 - **Výkazy práce:** u starší instalace jednou spusťte `supabase/vykazy.sql` v SQL Editoru (nová instalace ho má v `schema.sql`). Své fakturační údaje vyplňte v *Nastavení*, údaje klienta (IČO, adresa, sazba, jazyk výkazu) v kartě klienta. Klient výkazy vidí jen tehdy, když mu to v jeho kartě povolíte. Výkaz lze navázat i na konkrétní příspěvek (v editoru příspěvku *Vykázat práci*); takový výkaz klient vidí vždy a může ho odsouhlasit spolu se schválením příspěvku nebo samostatně. Pro starší instalaci k tomu jednou spusťte `supabase/vykazy-schvalovani.sql`.
+- **Příspěvek ke klientovi:** v editoru příspěvku se nejdřív vybírá *Klient*, potom jeho projekt. Když klient žádný projekt nemá, zvolte *Bez projektu* – portál mu sám založí projekt „Obecné příspěvky“. Příspěvek lze založit i přímo od klienta (tlačítko *Nový příspěvek* v seznamu klientů, v kartě klienta a na přehledu).
+- **Logo klienta a odhad pracnosti:** v kartě klienta lze nahrát logo / profilovou fotku nebo ji vytvořit z iniciál; v příspěvku lze zadat odhad pracnosti a rovnou zapsat odpracovaný čas (uloží se do výkazu práce). U starší instalace k tomu jednou spusťte `supabase/klienti-logo-odhad.sql`.
 - **Kontrola e-mailů:** Nastavení → *Historie odeslaných e-mailů* (při chybě je zde uveden důvod).
 
 ## Řešení potíží

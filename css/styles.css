@@ -496,6 +496,8 @@ table.kv td { padding: 9px 12px; vertical-align: top; }
   table.t.posts td.c-date { grid-area: date; font-size: 13px; color: var(--muted); }
   table.t.posts td.c-fmt { display: none; }
   .thumb { width: 48px; height: 48px; }
+  table.t.clients td.c-act { grid-column: 1 / -1; margin-top: 6px; }
+  table.t.clients td.c-act .btn { width: 100%; }
   .card.table-wrap { padding-top: 4px; padding-bottom: 4px; }
   table.kv td:first-child { width: 38%; }
 
@@ -612,3 +614,26 @@ a.bar-row { color: inherit; text-decoration: none; border-radius: 6px; }
   .bar-row.wide span { white-space: nowrap; }
   .bar-row.wide b small { display: none; }
 }
+
+/* Logo / profilová fotka klienta */
+.cav { width: 22px; height: 22px; border-radius: 50%; flex: none; display: inline-grid; place-items: center; object-fit: cover; background: #fff; color: #fff; font-size: 9px; font-weight: 700; letter-spacing: .02em; vertical-align: middle; box-shadow: 0 0 0 1px var(--border); overflow: hidden; }
+.cav.xs { width: 18px; height: 18px; font-size: 8px; }
+.cav.sm { width: 24px; height: 24px; font-size: 9.5px; }
+.cav.md { width: 34px; height: 34px; font-size: 12.5px; }
+.cav.xl { width: 84px; height: 84px; font-size: 28px; font-family: "Cormorant Garamond", Georgia, serif; font-style: italic; font-weight: 600; }
+.cl-inline { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.logo-field { display: flex; align-items: center; gap: 16px; }
+.logo-actions { display: grid; gap: 8px; min-width: 0; }
+td.c-act { text-align: right; white-space: nowrap; }
+
+/* Odhad pracnosti vs. vykázaný čas u příspěvku */
+.est-line { display: grid; gap: 6px; margin: 4px 0 12px; font-size: 13.5px; }
+.est-line .bar { height: 6px; border-radius: 99px; background: var(--border); overflow: hidden; }
+.est-line .bar i { display: block; height: 100%; background: var(--primary); border-radius: 99px; }
+.est-line.over span { color: var(--danger); }
+.est-line.over .bar i { background: var(--danger); }
+.hint-cell { align-self: end; padding-bottom: 10px; }
+@media (max-width: 860px) { .hint-cell { padding: 0; margin-top: -6px; } }
+.client-card-h { gap: 10px; margin-bottom: 6px; flex-wrap: nowrap; }
+.client-card-h h3 { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.client-card-h .btn { flex: none; }

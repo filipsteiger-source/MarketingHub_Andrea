@@ -416,6 +416,33 @@ Object.assign(DE, {
   "Výkaz práce odsouhlasen, děkujeme!": "Tätigkeitsnachweis bestätigt, danke!",
 });
 
+// příspěvky ke klientům, logo klienta, odhad pracnosti
+Object.assign(DE, {
+  "Nový příspěvek pro klienta": "Neuer Beitrag für den Kunden",
+  "Logo / profilová fotka": "Logo / Profilbild",
+  "Nahrát obrázek": "Bild hochladen",
+  "Vytvořit z iniciál": "Aus Initialen erstellen",
+  "Zobrazí se u klienta v portálu a v náhledu příspěvků. Obrázek se sám zmenší na čtverec.": "Wird beim Kunden im Portal und in der Beitragsvorschau angezeigt. Das Bild wird automatisch quadratisch verkleinert.",
+  "Vyberte prosím obrázek (JPG, PNG…).": "Bitte ein Bild auswählen (JPG, PNG…).",
+  "Obrázek se nepodařilo načíst. Zkuste JPG nebo PNG.": "Das Bild konnte nicht geladen werden. Bitte JPG oder PNG versuchen.",
+  "Nejprve vyplňte název klienta.": "Bitte zuerst den Kundennamen eingeben.",
+  "vyberte klienta": "Kunden wählen",
+  "Bez projektu (obecné příspěvky)": "Ohne Projekt (allgemeine Beiträge)",
+  "Obecné příspěvky": "Allgemeine Beiträge",
+  "Příspěvky, které nepatří ke konkrétní kampani.": "Beiträge, die zu keiner bestimmten Kampagne gehören.",
+  "Odhad pracnosti (h)": "Geschätzter Aufwand (Std.)",
+  "Odpracovaný čas (h)": "Gearbeitete Zeit (Std.)",
+  "Přidat odpracovaný čas (h)": "Gearbeitete Zeit hinzufügen (Std.)",
+  "Zapíše se do výkazu práce k tomuto příspěvku.": "Wird im Tätigkeitsnachweis zu diesem Beitrag erfasst.",
+  "např. 2": "z. B. 2",
+  "např. 1,5": "z. B. 1,5",
+  "Nejprve vyberte klienta.": "Bitte zuerst einen Kunden auswählen.",
+  "Vyberte klienta.": "Bitte einen Kunden auswählen.",
+  "Nejprve odeberte nahrané fotky a videa, pak změňte klienta.": "Bitte zuerst die hochgeladenen Fotos und Videos entfernen, dann den Kunden ändern.",
+  "Vykázáno {a} z odhadu {b}": "Erfasst {a} von geschätzt {b}",
+  "odhad {h}": "Schätzung {h}",
+});
+
 const EXTRA_KEYS = {};
 export function t(s, vars) {
   let r = LANG === "de" ? (DE[s] ?? EXTRA_KEYS[s] ?? s) : s;
