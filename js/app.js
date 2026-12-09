@@ -4,6 +4,7 @@
 import { api, isDemo } from "./api.js";
 import { MAX_UPLOAD_MB } from "./config.js";
 import { downloadWorkReport } from "./vykaz-export.js";
+import { donut, ring, columns, hbars, stackBar, sparkline, legend, initTooltips } from "./charts.js";
 import { t, LANG, LOCALE, setLang, applyTheme, getTheme, setTheme, startAutoTranslate } from "./i18n.js";
 
 // ---------------------------------------------------------------------
@@ -68,6 +69,9 @@ const ICONS = {
   chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
   work: '<circle cx="12" cy="12" r="9.5"/><path d="M12 7v5l3 2"/>',
+  grip: '<circle cx="9" cy="5.5" r="1.3"/><circle cx="15" cy="5.5" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18.5" r="1.3"/><circle cx="15" cy="18.5" r="1.3"/>',
+  eye: '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 8 10 8a18.5 18.5 0 0 1-2.16 3.19M6.6 6.6A18.4 18.4 0 0 0 2 12s3.5 8 10 8a9.7 9.7 0 0 0 5.4-1.6M14.12 14.12a3 3 0 1 1-4.24-4.24M2 2l20 20"/>',
   bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
 };
 const brand = () => `<div class="logo"><span class="name">AS</span><span class="sub">Marketingový portál</span></div>`;
@@ -193,7 +197,7 @@ async function loadData() {
     api.list("posts", { order: ["scheduled_at"] }),
   ]);
   Object.assign(S, { clients, projects, plans, posts });
-  if (S.isAdmin) S.profiles = await api.list("profiles", { order: ["full_name"] });
+  if (S.isAdmin) [S.profiles] = await Promise.all([api.list("profiles", { order: ["full_name"] }), loadDashLayout()]);
   if (!S.isAdmin) S.clientId = S.profile.client_id || "all";
   if (S.clientId !== "all" && !clients.find((c) => c.id === S.clientId)) S.clientId = "all";
   if (S.projectId !== "all" && !scopedProjects().length) S.projectId = "all";
@@ -369,59 +373,88 @@ function timeline(posts, empty = "Žádné příspěvky") {
 }
 function bindPostClicks(root) { $$("[data-post]", root).forEach((el) => (el.onclick = (e) => { e.stopPropagation(); postModal(S.posts.find((p) => p.id === el.dataset.post)); })); }
 
-function viewDashboard(v) {
+// Barvy entit pro grafy (stejné odstíny jako štítky stavů)
+const STATUS_COLORS = { idea: "#a1a1aa", draft: "#6366f1", review: "#f59e0b", approved: "#22c55e", scheduled: "#0ea5e9", published: "#8b5cf6", rejected: "#ef4444" };
+const isDark = () => document.documentElement.dataset.theme === "dark";
+const netColor = (n) => (isDark() && (n === "tiktok" || n === "x") ? (n === "tiktok" ? "#d4d4d8" : "#a1a1aa") : NETWORKS[n]?.color || "#8b8fa8");
+const clientColor = (c) => c?.color || "#8b8fa8";
+
+// ---------- Dlaždice přehledu ----------
+// size: s = malá (1/4 šířky), m = střední (1/2), l = celá šířka
+const WIDGETS = {
+  kpi_week:      { title: "Příspěvků tento týden", size: "s", icon: "calendar" },
+  kpi_review:    { title: "Ke schválení", size: "s", icon: "clock" },
+  kpi_published: { title: "Publikováno tento měsíc", size: "s", icon: "check" },
+  kpi_hours:     { title: "Hodin tento měsíc", size: "s", icon: "work", work: true },
+  kpi_projects:  { title: "Aktivních projektů", size: "s", icon: "projects" },
+  kpi_total:     { title: "Vykázáno celkem", size: "s", icon: "work", work: true },
+  upcoming:      { title: "Nadcházející příspěvky", size: "m", icon: "calendar" },
+  status:        { title: "Stav příspěvků", size: "m", icon: "posts" },
+  work_months:   { title: "Odpracované hodiny po měsících", size: "m", icon: "work", work: true },
+  month_plan:    { title: "Plnění měsíce", size: "m", icon: "check" },
+  week_strip:    { title: "Tento týden", size: "l", icon: "calendar" },
+  networks:      { title: "Sítě – tento měsíc", size: "m", icon: "plans" },
+  work_clients:  { title: "Práce podle klientů – tento měsíc", size: "m", icon: "clients", work: true, admin: true, all: true },
+  posts_trend:   { title: "Příspěvky po měsících", size: "m", icon: "posts" },
+  work_weeks:    { title: "Odpracované hodiny po týdnech", size: "m", icon: "work", work: true },
+  review_list:   { title: "Čeká na schválení", size: "m", icon: "clock" },
+  clients:       { title: "Klienti", size: "l", icon: "clients", admin: true, all: true },
+};
+const DEFAULT_LAYOUT = ["kpi_week", "kpi_review", "kpi_published", "kpi_hours", "upcoming", "status", "work_months", "month_plan", "week_strip", "networks", "work_clients", "posts_trend", "work_weeks", "review_list", "kpi_projects", "kpi_total", "clients"]
+  .map((id) => ({ id, size: WIDGETS[id].size, hidden: ["kpi_projects", "kpi_total", "review_list"].includes(id) }));
+// Klienti vidí pevné rozložení
+const CLIENT_LAYOUT = ["kpi_week", "kpi_review", "kpi_published", "kpi_projects", "upcoming", "status", "month_plan", "networks", "week_strip", "work_months", "kpi_hours", "posts_trend"].map((id) => ({ id, size: WIDGETS[id].size }));
+const LAYOUT_KEY = "dashboard_layout";
+
+// Uložené rozložení doplní o nové dlaždice a vyřadí neznámé
+function normalizeLayout(raw) {
+  let list = [];
+  try { list = Array.isArray(raw) ? raw : JSON.parse(raw || "[]"); } catch { list = []; }
+  const seen = new Set();
+  const out = list.filter((w) => w && WIDGETS[w.id] && !seen.has(w.id) && seen.add(w.id))
+    .map((w) => ({ id: w.id, size: ["s", "m", "l"].includes(w.size) ? w.size : WIDGETS[w.id].size, hidden: !!w.hidden }));
+  if (!out.length) return DEFAULT_LAYOUT.map((w) => ({ ...w }));
+  for (const d of DEFAULT_LAYOUT) if (!seen.has(d.id)) out.push({ ...d });
+  return out;
+}
+function adminLayout() {
+  if (!S.dashLayout) S.dashLayout = normalizeLayout(localStorage.getItem("mp-dash-layout"));
+  return S.dashLayout;
+}
+async function loadDashLayout() {
+  try { const st = await api.getSettings(); if (st[LAYOUT_KEY]) { S.dashLayout = normalizeLayout(st[LAYOUT_KEY]); localStorage.setItem("mp-dash-layout", st[LAYOUT_KEY]); } } catch { /* zůstane uložené v prohlížeči */ }
+}
+async function saveDashLayout() {
+  const json = JSON.stringify(S.dashLayout);
+  localStorage.setItem("mp-dash-layout", json);
+  await api.setSetting(LAYOUT_KEY, json);
+}
+const widgetAvailable = (id) => {
+  const w = WIDGETS[id];
+  return (!w.work || canSeeWork()) && (!w.admin || S.isAdmin) && (!w.all || S.clientId === "all");
+};
+
+// Data pro dlaždice – spočítá se jednou při vykreslení
+function dashCtx() {
   const posts = scopedPosts();
   const now = new Date();
   const wk0 = startOfWeek(now), wk1 = addDays(wk0, 7);
   const m0 = new Date(now.getFullYear(), now.getMonth(), 1), m1 = new Date(now.getFullYear(), now.getMonth() + 1, 1);
   const inRange = (p, a, b) => p.scheduled_at && new Date(p.scheduled_at) >= a && new Date(p.scheduled_at) < b;
-  const thisWeek = posts.filter((p) => inRange(p, wk0, wk1));
-  const review = posts.filter((p) => p.status === "review");
-  const publishedMonth = posts.filter((p) => p.status === "published" && inRange(p, m0, m1));
-  const upcoming = posts.filter((p) => p.scheduled_at && new Date(p.scheduled_at) >= now && p.status !== "published").slice(0, 8);
   const monthPosts = posts.filter((p) => inRange(p, m0, m1));
-  const byNet = Object.keys(NETWORKS).map((n) => [n, monthPosts.filter((p) => p.network === n).length]).filter(([, c]) => c);
-  const max = Math.max(1, ...byNet.map(([, c]) => c));
-  const byStatus = Object.keys(STATUSES).map((s) => [s, posts.filter((p) => p.status === s).length]).filter(([, c]) => c);
-  const client = S.clients.find((c) => c.id === S.clientId);
-  const greet = t(now.getHours() < 12 ? "Dobré ráno" : now.getHours() < 18 ? "Dobré odpoledne" : "Dobrý večer");
-
-  v.innerHTML = `
-  <div class="page-head"><div><div class="eyebrow">${now.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}</div><h1>${greet}, ${esc((S.profile.full_name || "").split(" ")[0])}</h1>
-    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? t("Přehled všech klientů") : ""}</div></div></div>
-  ${!S.isAdmin && review.length ? `<div class="card note" style="margin-bottom:16px"><h3>${icon("clock")} ${t("Čeká na vaše schválení ({n})", { n: review.length })}</h3>${timeline(review)}</div>` : ""}
-  <div class="grid grid-4" style="margin-bottom:16px">
-    <div class="card stat"><span class="ico">${icon("calendar", "sm")}</span><span class="num">${thisWeek.length}</span><span class="lbl">Příspěvků tento týden</span></div>
-    <div class="card stat"><span class="ico amber">${icon("clock", "sm")}</span><span class="num">${review.length}</span><span class="lbl">Ke schválení</span></div>
-    <div class="card stat"><span class="ico green">${icon("check", "sm")}</span><span class="num">${publishedMonth.length}</span><span class="lbl">Publikováno tento měsíc</span></div>
-    <div class="card stat"><span class="ico blue">${icon("projects", "sm")}</span><span class="num">${scopedProjects().filter((p) => p.status === "active").length}</span><span class="lbl">Aktivních projektů</span></div>
-  </div>
-  ${canSeeWork() ? `<div id="dashWork"></div>` : ""}
-  <div class="grid grid-2">
-    <div class="card"><div class="row"><h3>Nadcházející příspěvky</h3><div class="spacer"></div><a href="#/calendar" class="small">Kalendář →</a></div>${timeline(upcoming, "Žádné naplánované příspěvky")}</div>
-    <div class="grid" style="align-content:start">
-      <div class="card"><h3>Sítě – tento měsíc</h3>${byNet.length ? `<div class="bars">${byNet.map(([n, c]) => `<div class="bar-row"><span>${NETWORKS[n].label}</span><div class="bar"><i style="width:${(c / max) * 100}%;background:${NETWORKS[n].color}"></i></div><b>${c}</b></div>`).join("")}</div>` : `<div class="empty">Tento měsíc zatím nic</div>`}</div>
-      <div class="card"><h3>Stav příspěvků</h3><div class="status-list">${byStatus.map(([s, c]) => `<span class="it">${statusBadge(s)}<b>${c}</b></span>`).join("") || `<span class="muted">Zatím žádné příspěvky</span>`}</div></div>
-    </div>
-  </div>
-  ${S.isAdmin && S.clientId === "all" ? `<h2 style="margin-top:28px">Klienti</h2><div class="grid grid-3">${S.clients.map((c) => {
-    const pids = new Set(S.projects.filter((p) => p.client_id === c.id).map((p) => p.id));
-    const cp = S.posts.filter((p) => pids.has(p.project_id));
-    const next = cp.find((p) => p.scheduled_at && new Date(p.scheduled_at) >= now && p.status !== "published");
-    return `<div class="card click" data-client="${c.id}"><div class="row client-card-h">${clientAv(c, "md")}<h3>${esc(c.name)}</h3><div class="spacer"></div><button class="btn sm" data-newpost="${c.id}" title="Nový příspěvek pro klienta">${icon("plus", "sm")} Příspěvek</button></div>
-      <div class="muted small">${t("{a} projekty · {b} příspěvků · {c} ke schválení", { a: pids.size, b: cp.length, c: cp.filter((p) => p.status === "review").length })}</div>
-      <div class="small" style="margin-top:8px">${next ? `${t("Další:")} <b>${esc(next.title)}</b> – ${fmtDT(next.scheduled_at)}` : `<span class="muted">Nic naplánováno</span>`}</div></div>`;
-  }).join("") || `<div class="empty">Zatím žádní klienti. <a href="#/clients">Přidat klienta</a></div>`}</div>` : ""}`;
-  bindPostClicks(v);
-  $$("[data-client]", v).forEach((el) => (el.onclick = () => setScope(el.dataset.client, "all")));
-  $$("[data-newpost]", v).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); postModal(null, { client_id: b.dataset.newpost }); }));
-  if (canSeeWork()) dashWork($("#dashWork", v));
+  const weeks = [];
+  for (let i = 7; i >= 0; i--) { const a = addDays(wk0, -7 * i); weeks.push(posts.filter((p) => inRange(p, a, addDays(a, 7))).length); }
+  return {
+    now, posts, wk0, m0, m1, inRange, monthPosts, weeks,
+    thisWeek: posts.filter((p) => inRange(p, wk0, wk1)),
+    review: posts.filter((p) => p.status === "review"),
+    publishedMonth: monthPosts.filter((p) => p.status === "published"),
+    upcoming: posts.filter((p) => p.scheduled_at && new Date(p.scheduled_at) >= now && p.status !== "published").slice(0, 8),
+  };
 }
 
-// Souhrn vykázané práce pro přehled: celkem, po měsících, po týdnech
-async function dashWork(el) {
-  try { await loadWork(); } catch { return; }
-  if (!el.isConnected) return;
+// Souhrny práce (S.work musí být načtené)
+function workCtx() {
   const projIds = new Set(scopedProjects().map((p) => p.id));
   const list = S.work.filter((e) => projIds.has(e.project_id));
   const now = new Date();
@@ -429,27 +462,282 @@ async function dashWork(el) {
   const months = [], weeks = [];
   for (let i = 5; i >= 0; i--) {
     const a = new Date(now.getFullYear(), now.getMonth() - i, 1), b = new Date(now.getFullYear(), now.getMonth() - i + 1, 0);
-    months.push({ label: a.toLocaleDateString(LOCALE, { month: "short", year: "numeric" }), from: dayKey(a), to: dayKey(b), ...sumWork(inR(dayKey(a), dayKey(b))) });
+    months.push({ label: a.toLocaleDateString(LOCALE, { month: "short" }), long: a.toLocaleDateString(LOCALE, { month: "long", year: "numeric" }), from: dayKey(a), to: dayKey(b), list: inR(dayKey(a), dayKey(b)) });
   }
   const w0 = startOfWeek(now);
   for (let i = 7; i >= 0; i--) {
     const a = addDays(w0, -7 * i), b = addDays(a, 6);
-    weeks.push({ label: `${a.getDate()}.${a.getMonth() + 1}.–${b.getDate()}.${b.getMonth() + 1}.`, from: dayKey(a), to: dayKey(b), ...sumWork(inR(dayKey(a), dayKey(b))) });
+    weeks.push({ label: `${a.getDate()}.${a.getMonth() + 1}.`, long: `${a.getDate()}. ${a.getMonth() + 1}. – ${b.getDate()}. ${b.getMonth() + 1}.`, from: dayKey(a), to: dayKey(b), list: inR(dayKey(a), dayKey(b)) });
   }
-  const total = sumWork(list), m = months[months.length - 1], w = weeks[weeks.length - 1];
-  const bars = (rows) => { const max = Math.max(1, ...rows.map((r) => r.hours)); return `<div class="bars">${rows.map((r) => `<a class="bar-row wide" href="#/work" data-wfrom="${r.from}" data-wto="${r.to}"><span>${esc(r.label)}</span><div class="bar"><i style="width:${(r.hours / max) * 100}%;background:var(--primary)"></i></div><b>${fmtHours(r.hours)}<small class="muted"> · ${fmtMoney(Math.round(r.amount))}</small></b></a>`).join("")}</div>`; };
-  el.innerHTML = `<div class="card dash-work" style="margin-bottom:16px">
-    <div class="row"><h3 style="margin:0">${icon("work", "sm")} Vykázaná práce</h3><div class="spacer"></div><a href="#/work" class="small">Výkazy →</a></div>
-    <div class="work-sum">
-      <div><span class="muted small">Celkem</span><b>${fmtHours(total.hours)}</b><span class="small muted">${fmtMoney(Math.round(total.amount))}</span></div>
-      <div><span class="muted small">Tento měsíc</span><b>${fmtHours(m.hours)}</b><span class="small muted">${fmtMoney(Math.round(m.amount))}</span></div>
-      <div><span class="muted small">Tento týden</span><b>${fmtHours(w.hours)}</b><span class="small muted">${fmtMoney(Math.round(w.amount))}</span></div>
-    </div>
-    <div class="grid grid-2" style="margin-top:16px">
-      <div><div class="section-label">Po měsících</div>${bars(months)}</div>
-      <div><div class="section-label">Po týdnech</div>${bars(weeks)}</div>
-    </div></div>`;
-  $$("[data-wfrom]", el).forEach((a) => (a.onclick = () => { S.wp = { preset: "custom", from: a.dataset.wfrom, to: a.dataset.wto }; }));
+  for (const r of [...months, ...weeks]) Object.assign(r, sumWork(r.list));
+  return { list, months, weeks, total: sumWork(list) };
+}
+
+const kpi = (ico, cls, num, label, extra = "") => `<div class="kpi"><div class="kpi-top"><span class="ico ${cls}">${icon(ico, "sm")}</span>${extra}</div><span class="num">${num}</span><span class="lbl">${label}</span></div>`;
+const workBlank = () => `<div class="skel"></div>`;
+
+// Obsah jednotlivých dlaždic
+const W = {
+  kpi_week: (c) => kpi("calendar", "", c.thisWeek.length, t("Příspěvků tento týden"), `<span data-tip="${esc(t("Příspěvky za posledních 8 týdnů") + "\n" + c.weeks.join(" · "))}">${sparkline(c.weeks)}</span>`),
+  kpi_review: (c) => {
+    const oldest = c.review.reduce((a, p) => Math.min(a, new Date(p.updated_at || p.created_at || c.now).getTime()), c.now.getTime());
+    const days = Math.floor((c.now - oldest) / 864e5);
+    return kpi("clock", "amber", c.review.length, t("Ke schválení"), c.review.length && days > 0 ? `<span class="kpi-note">${t("nejstarší {n} d", { n: days })}</span>` : "");
+  },
+  kpi_published: (c) => {
+    const pct = c.monthPosts.length ? c.publishedMonth.length / c.monthPosts.length : 0;
+    return kpi("check", "green", c.publishedMonth.length, t("Publikováno tento měsíc"), ring(pct, { size: 46, stroke: 11, label: Math.round(pct * 100) + " %", color: STATUS_COLORS.published, tip: t("Publikováno {a} z {b} příspěvků tohoto měsíce", { a: c.publishedMonth.length, b: c.monthPosts.length }) }));
+  },
+  kpi_projects: () => { const all = scopedProjects(); return kpi("projects", "blue", all.filter((p) => p.status === "active").length, t("Aktivních projektů"), `<span class="kpi-note">${t("z {n} celkem", { n: all.length })}</span>`); },
+  kpi_hours: (c, wc) => {
+    if (!wc) return workBlank();
+    const m = wc.months[5], prev = wc.months[4];
+    const diff = m.hours - prev.hours;
+    const delta = prev.hours ? `<span class="kpi-delta ${diff >= 0 ? "up" : "down"}" data-tip="${esc(t("Minulý měsíc") + "\n" + fmtHours(prev.hours))}">${diff >= 0 ? "▲" : "▼"} ${fmtHours(Math.abs(diff))}</span>` : "";
+    return kpi("work", "", fmtHours(m.hours), `${t("Hodin tento měsíc")}${S.isAdmin || m.amount ? ` · ${fmtMoney(Math.round(m.amount))}` : ""}`, delta);
+  },
+  kpi_total: (c, wc) => wc ? kpi("work", "", fmtHours(wc.total.hours), `${t("Vykázáno celkem")} · ${fmtMoney(Math.round(wc.total.amount))}`) : workBlank(),
+  upcoming: (c) => timeline(c.upcoming, "Žádné naplánované příspěvky"),
+  review_list: (c) => timeline(c.review, "Nic nečeká na schválení"),
+  status: (c) => {
+    const rows = Object.keys(STATUSES).map((s) => ({ s, label: STATUSES[s], value: c.posts.filter((p) => p.status === s).length, color: STATUS_COLORS[s] })).filter((r) => r.value);
+    if (!rows.length) return `<div class="empty">Zatím žádné příspěvky</div>`;
+    return `<div class="viz-split">${donut(rows.map((r) => ({ ...r, tip: `${r.label}\n${r.value} · ${Math.round((r.value / c.posts.length) * 100)} %` })), { center: c.posts.length, sub: t("příspěvků") })}
+      ${legend(rows.map((r) => ({ label: r.label, value: r.value, color: r.color, attrs: `data-status="${r.s}"` })))}</div>`;
+  },
+  month_plan: (c) => {
+    const total = c.monthPosts.length;
+    if (!total) return `<div class="empty">Tento měsíc zatím nic</div>`;
+    const done = c.publishedMonth.length;
+    const ready = c.monthPosts.filter((p) => ["approved", "scheduled"].includes(p.status)).length;
+    const parts = Object.keys(STATUSES).map((s) => ({ label: STATUSES[s], value: c.monthPosts.filter((p) => p.status === s).length, color: STATUS_COLORS[s] }));
+    const daysIn = new Date(c.now.getFullYear(), c.now.getMonth() + 1, 0).getDate();
+    return `<div class="viz-split">${ring(done / total, { size: 112, stroke: 10, label: Math.round((done / total) * 100) + " %", sub: t("publikováno"), color: STATUS_COLORS.published })}
+      <div class="mp-side">
+        <div class="mp-nums"><div><b>${total}</b><span>${t("naplánováno")}</span></div><div><b>${ready}</b><span>${t("připraveno")}</span></div><div><b>${done}</b><span>${t("publikováno")}</span></div></div>
+        ${stackBar(parts)}
+        <div class="mp-time"><span>${t("Uplynulo {a} z {b} dní měsíce", { a: c.now.getDate(), b: daysIn })}</span><div class="track"><i style="width:${(c.now.getDate() / daysIn) * 100}%"></i></div></div>
+      </div></div>`;
+  },
+  networks: (c) => {
+    const rows = Object.keys(NETWORKS).map((n) => ({ label: NETWORKS[n].label, value: c.monthPosts.filter((p) => p.network === n).length, color: netColor(n) })).filter((r) => r.value).sort((a, b) => b.value - a.value);
+    return rows.length ? hbars(rows) : `<div class="empty">Tento měsíc zatím nic</div>`;
+  },
+  posts_trend: (c) => {
+    const cols = [];
+    for (let i = 5; i >= -1; i--) {
+      const a = new Date(c.now.getFullYear(), c.now.getMonth() - i, 1), b = new Date(c.now.getFullYear(), c.now.getMonth() - i + 1, 1);
+      const list = c.posts.filter((p) => c.inRange(p, a, b));
+      const nets = Object.keys(NETWORKS).map((n) => ({ n, value: list.filter((p) => p.network === n).length })).filter((x) => x.value);
+      cols.push({ label: a.toLocaleDateString(LOCALE, { month: "short" }), current: i === 0, parts: nets.map((x) => ({ value: x.value, color: netColor(x.n) })),
+        tip: [a.toLocaleDateString(LOCALE, { month: "long", year: "numeric" }), t("{n} příspěvků", { n: list.length }), ...nets.map((x) => `${NETWORKS[x.n].label}: ${x.value}`)].join("\n") });
+    }
+    const used = Object.keys(NETWORKS).filter((n) => cols.some((col) => col.tip.includes(NETWORKS[n].label + ":")));
+    return columns(cols, { empty: "Zatím žádné naplánované příspěvky" }) + (used.length > 1 ? legend(used.map((n) => ({ label: NETWORKS[n].label, color: netColor(n) }))) : "");
+  },
+  week_strip: (c) => {
+    const today = dayKey(c.now);
+    return `<div class="week-strip">${[0, 1, 2, 3, 4, 5, 6].map((i) => {
+      const d = addDays(c.wk0, i), k = dayKey(d);
+      const list = c.posts.filter((p) => p.scheduled_at && dayKey(p.scheduled_at) === k);
+      return `<div class="ws-day ${k === today ? "today" : ""} ${k < today ? "past" : ""}">
+        <div class="ws-h"><span>${DOW[i]}</span><b>${d.getDate()}</b></div>
+        ${list.slice(0, 3).map((p) => `<div class="ws-post" data-post="${p.id}" style="--c:${netColor(p.network)}"><span class="ws-t">${fmtTime(p.scheduled_at)}</span><span class="ws-n">${esc(p.title)}</span><span class="ws-st" style="background:${STATUS_COLORS[p.status]}" title="${esc(STATUSES[p.status])}"></span></div>`).join("")}
+        ${list.length > 3 ? `<a href="#/calendar" class="ws-more">${t("+{n} další", { n: list.length - 3 })}</a>` : ""}
+        ${!list.length ? `<div class="ws-empty">–</div>` : ""}</div>`;
+    }).join("")}</div>`;
+  },
+  work_months: (c, wc) => {
+    if (!wc) return workBlank();
+    const byClient = S.isAdmin && S.clientId === "all";
+    const cols = wc.months.map((m, i) => {
+      let parts = [{ value: m.hours, color: "var(--chart-1)" }], lines = [];
+      if (byClient) {
+        parts = S.clients.map((cl) => { const pids = new Set(S.projects.filter((p) => p.client_id === cl.id).map((p) => p.id)); const h = m.list.filter((e) => pids.has(e.project_id)).reduce((a, e) => a + Number(e.hours || 0), 0); return { value: h, color: clientColor(cl), label: cl.name }; }).filter((p) => p.value);
+        lines = parts.map((p) => `${p.label}: ${fmtHours(p.value)}`);
+      }
+      return { label: m.label, current: i === 5, parts, tip: [m.long, `${fmtHours(m.hours)} · ${fmtMoney(Math.round(m.amount))}`, ...lines].join("\n") };
+    });
+    const used = byClient ? S.clients.filter((cl) => cols.some((col) => col.tip.includes(`\n${cl.name}:`))) : [];
+    return `<div class="work-head"><div><b>${fmtHours(wc.months[5].hours)}</b><span>${t("tento měsíc")}</span></div><div><b>${fmtHours(wc.weeks[7].hours)}</b><span>${t("tento týden")}</span></div><div><b>${fmtHours(wc.total.hours)}</b><span>${t("celkem")}</span></div></div>
+      ${columns(cols, { fmt: (v) => fmtHours(v), empty: "Zatím žádná vykázaná práce" })}${used.length > 1 ? legend(used.map((cl) => ({ label: cl.name, color: clientColor(cl) }))) : ""}`;
+  },
+  work_weeks: (c, wc) => wc ? columns(wc.weeks.map((w, i) => ({ label: w.label, current: i === 7, parts: [{ value: w.hours, color: "var(--chart-1)" }], tip: `${w.long}\n${fmtHours(w.hours)} · ${fmtMoney(Math.round(w.amount))}` })), { fmt: (v) => fmtHours(v), empty: "Zatím žádná vykázaná práce" }) : workBlank(),
+  work_clients: (c, wc) => {
+    if (!wc) return workBlank();
+    const m = wc.months[5];
+    const rows = S.clients.map((cl) => { const pids = new Set(S.projects.filter((p) => p.client_id === cl.id).map((p) => p.id)); const s = sumWork(m.list.filter((e) => pids.has(e.project_id))); return { cl, label: cl.name, value: s.hours, color: clientColor(cl), valueText: fmtHours(s.hours), tip: `${cl.name}\n${fmtHours(s.hours)} · ${fmtMoney(Math.round(s.amount))}`, html: `${clientAv(cl, "xs")} ${esc(cl.name)}` }; }).filter((r) => r.value).sort((a, b) => b.value - a.value);
+    return rows.length ? hbars(rows) : `<div class="empty">Tento měsíc zatím nic</div>`;
+  },
+  clients: (c) => `<div class="grid grid-3">${S.clients.map((cl) => {
+    const pids = new Set(S.projects.filter((p) => p.client_id === cl.id).map((p) => p.id));
+    const cp = S.posts.filter((p) => pids.has(p.project_id));
+    const mp = cp.filter((p) => c.inRange(p, c.m0, c.m1)), done = mp.filter((p) => p.status === "published").length;
+    const next = cp.find((p) => p.scheduled_at && new Date(p.scheduled_at) >= c.now && p.status !== "published");
+    const rev = cp.filter((p) => p.status === "review").length;
+    return `<div class="client-tile click" data-client="${cl.id}" style="--cc:${clientColor(cl)}"><div class="row client-card-h">${clientAv(cl, "md")}<div class="ct-name"><h3>${esc(cl.name)}</h3><div class="muted small">${t("{a} projekty · {b} příspěvků", { a: pids.size, b: cp.length })}</div></div><div class="spacer"></div>
+      ${ring(mp.length ? done / mp.length : 0, { size: 44, stroke: 11, label: `${done}/${mp.length}`, color: clientColor(cl), tip: t("Tento měsíc publikováno {a} z {b}", { a: done, b: mp.length }) })}</div>
+      <div class="ct-foot small">${rev ? `<span class="badge st-review">${t("{n} ke schválení", { n: rev })}</span>` : ""}<span class="muted">${next ? `${t("Další:")} <b>${esc(next.title)}</b> · ${fmtDT(next.scheduled_at)}` : t("Nic naplánováno")}</span></div>
+      <button class="btn sm ct-add" data-newpost="${cl.id}" title="Nový příspěvek pro klienta">${icon("plus", "sm")} Příspěvek</button></div>`;
+  }).join("") || `<div class="empty">Zatím žádní klienti. <a href="#/clients">Přidat klienta</a></div>`}</div>`,
+};
+const WIDGET_LINKS = { upcoming: ["#/calendar", "Kalendář →"], review_list: ["#/posts", "Příspěvky →"], week_strip: ["#/calendar", "Kalendář →"], work_months: ["#/work", "Výkazy →"], work_weeks: ["#/work", "Výkazy →"], work_clients: ["#/work", "Výkazy →"], clients: ["#/clients", "Spravovat →"] };
+
+function tileHTML(w, c, wc) {
+  const def = WIDGETS[w.id], isKpi = w.id.startsWith("kpi_");
+  const link = WIDGET_LINKS[w.id];
+  return `<section class="card tile sz-${w.size} ${isKpi ? "tile-kpi" : ""}" data-tile="${w.id}">
+    ${isKpi ? "" : `<div class="tile-h"><h3>${icon(def.icon, "sm")} ${t(def.title)}</h3>${link ? `<a href="${link[0]}" class="small">${t(link[1])}</a>` : ""}</div>`}
+    <div class="tile-b">${W[w.id](c, wc)}</div></section>`;
+}
+
+function viewDashboard(v) {
+  const c = dashCtx();
+  const now = c.now;
+  const client = S.clients.find((x) => x.id === S.clientId);
+  const greet = t(now.getHours() < 12 ? "Dobré ráno" : now.getHours() < 18 ? "Dobré odpoledne" : "Dobrý večer");
+  const layout = (S.isAdmin ? adminLayout() : CLIENT_LAYOUT).filter((w) => !w.hidden && widgetAvailable(w.id));
+  const needWork = layout.some((w) => WIDGETS[w.id].work);
+
+  v.innerHTML = `
+  <div class="page-head"><div><div class="eyebrow">${now.toLocaleDateString(LOCALE, { weekday: "long", day: "numeric", month: "long" })}</div><h1>${greet}, ${esc((S.profile.full_name || "").split(" ")[0])}</h1>
+    <div class="muted sub">${client ? esc(client.name) : S.isAdmin ? t("Přehled všech klientů") : ""}</div></div>
+    ${S.isAdmin ? `<div class="spacer"></div><a class="btn" href="#/settings/layout">${icon("settings", "sm")} Upravit přehled</a>` : ""}</div>
+  ${!S.isAdmin && c.review.length ? `<div class="card note" style="margin-bottom:16px"><h3>${icon("clock")} ${t("Čeká na vaše schválení ({n})", { n: c.review.length })}</h3>${timeline(c.review)}</div>` : ""}
+  <div class="dash-grid">${layout.map((w) => tileHTML(w, c, needWork && S.workLoaded ? workCtx() : null)).join("") || `<div class="card empty sz-l">${t("Všechny dlaždice jsou skryté.")} ${S.isAdmin ? `<a href="#/settings/layout">${t("Upravit přehled")}</a>` : ""}</div>`}</div>`;
+  bindDash(v);
+  if (needWork) {
+    loadWork().then(() => {
+      S.workLoaded = true;
+      if (!v.isConnected || !location.hash.match(/^(#\/dashboard|#?$)/)) return;
+      const wc = workCtx();
+      for (const w of layout) if (WIDGETS[w.id].work) { const el = $(`[data-tile="${w.id}"] .tile-b`, v); if (el) { el.innerHTML = W[w.id](c, wc); bindDash(el); } }
+    }).catch(() => {});
+  }
+}
+function bindDash(root) {
+  bindPostClicks(root);
+  $$("[data-client]", root).forEach((el) => (el.onclick = () => setScope(el.dataset.client, "all")));
+  $$("[data-newpost]", root).forEach((b) => (b.onclick = (e) => { e.stopPropagation(); postModal(null, { client_id: b.dataset.newpost }); }));
+  $$("[data-wfrom]", root).forEach((a) => (a.onclick = () => { S.wp = { preset: "custom", from: a.dataset.wfrom, to: a.dataset.wto }; }));
+  $$("[data-status]", root).forEach((el) => (el.onclick = () => { S.filters.status = el.dataset.status; S.filters.when = "all"; location.hash = "#/posts"; }));
+}
+
+// ---------- Úprava rozložení (Nastavení) ----------
+const SIZE_LABELS = [["s", "Malá"], ["m", "Střední"], ["l", "Široká"]];
+function layoutCard() {
+  return `<div class="card layout-card" id="layoutCard">
+    <div class="row"><h3 style="margin:0">${icon("dashboard", "sm")} Rozložení přehledu</h3><div class="spacer"></div>
+      <span class="small muted" id="layoutSaved"></span>
+      <button type="button" class="btn sm" id="layoutReset">Obnovit výchozí</button>
+      <a class="btn sm" href="#/dashboard">Zobrazit přehled</a></div>
+    <p class="small muted" style="margin:6px 0 14px">Dlaždice přesunete chycením za úchyt ${icon("grip", "sm")} (na mobilu podržte a táhněte). Okem dlaždici skryjete nebo zobrazíte, velikost určuje šířku na přehledu. Změny se ukládají hned.</p>
+    <div class="layout-ed" id="layoutEd"></div></div>`;
+}
+function renderLayoutEditor(root) {
+  const ed = $("#layoutEd", root);
+  ed.innerHTML = adminLayout().map((w) => {
+    const def = WIDGETS[w.id];
+    const note = def.all ? t("jen při zobrazení všech klientů") : "";
+    return `<div class="le-tile sz-${w.size} ${w.hidden ? "off" : ""}" data-w="${w.id}">
+      <button type="button" class="le-grip" data-handle aria-label="${esc(t("Přesunout"))}" title="${esc(t("Přesunout (šipky nahoru/dolů)"))}">${icon("grip")}</button>
+      <div class="le-main"><div class="le-title">${icon(def.icon, "sm")}<span>${t(def.title)}</span></div>${note ? `<div class="le-note">${note}</div>` : ""}
+        <div class="le-ctrl"><div class="seg">${SIZE_LABELS.map(([k, l]) => `<button type="button" class="btn ${w.size === k ? "on" : ""}" data-size="${k}">${t(l)}</button>`).join("")}</div>
+        <button type="button" class="btn icon sm le-eye" data-toggle aria-pressed="${!w.hidden}" title="${esc(t(w.hidden ? "Zobrazit" : "Skrýt"))}" aria-label="${esc(t(w.hidden ? "Zobrazit" : "Skrýt"))}">${icon(w.hidden ? "eyeoff" : "eye", "sm")}</button></div></div></div>`;
+  }).join("");
+}
+function bindLayoutEditor(root) {
+  const ed = $("#layoutEd", root), saved = $("#layoutSaved", root);
+  let timer;
+  const persist = () => {
+    saved.textContent = t("Ukládám…");
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      try { await saveDashLayout(); saved.textContent = t("Uloženo"); }
+      catch (e) { saved.textContent = ""; toast(t("Rozložení se nepodařilo uložit: ") + e.message, "err"); }
+    }, 400);
+  };
+  const syncOrder = () => { const order = $$("[data-w]", ed).map((el) => el.dataset.w); S.dashLayout.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)); persist(); };
+  const item = (el) => S.dashLayout.find((w) => w.id === el.closest("[data-w]").dataset.w);
+  ed.addEventListener("click", (e) => {
+    const sz = e.target.closest("[data-size]"), tg = e.target.closest("[data-toggle]");
+    if (sz) { item(sz).size = sz.dataset.size; renderLayoutEditor(root); persist(); }
+    if (tg) { const w = item(tg); w.hidden = !w.hidden; renderLayoutEditor(root); persist(); $(`[data-w="${w.id}"] [data-toggle]`, ed)?.focus(); }
+  });
+  // klávesnice: šipky přesouvají dlaždici
+  ed.addEventListener("keydown", (e) => {
+    const h = e.target.closest("[data-handle]");
+    if (!h || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key)) return;
+    e.preventDefault();
+    const el = h.closest("[data-w]"), back = e.key === "ArrowUp" || e.key === "ArrowLeft";
+    const sib = back ? el.previousElementSibling : el.nextElementSibling;
+    if (!sib) return;
+    back ? sib.before(el) : sib.after(el);
+    h.focus(); syncOrder();
+  });
+  sortable(ed, syncOrder);
+  $("#layoutReset", root).onclick = async () => {
+    if (!(await confirmDialog(t("Vrátit přehled do výchozího rozložení?"), "Obnovit"))) return;
+    S.dashLayout = DEFAULT_LAYOUT.map((w) => ({ ...w }));
+    renderLayoutEditor(root); persist();
+  };
+}
+
+// Přetahování myší i prstem (Pointer Events) – drží se za úchyt [data-handle]
+function sortable(container, onEnd) {
+  container.addEventListener("pointerdown", (e) => {
+    const handle = e.target.closest("[data-handle]");
+    if (!handle || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const el = handle.closest("[data-w]");
+    e.preventDefault();
+    const pid = e.pointerId;
+    const r = el.getBoundingClientRect();
+    const offX = e.clientX - r.left, offY = e.clientY - r.top;
+    const ghost = el.cloneNode(true);
+    ghost.classList.add("le-ghost");
+    Object.assign(ghost.style, { width: r.width + "px", height: r.height + "px" });
+    document.body.append(ghost);
+    el.classList.add("le-src");
+    let lastX = e.clientX, lastY = e.clientY, raf = 0, moved = false, lastOver = null;
+    const place = (x, y) => { ghost.style.transform = `translate(${x - offX}px, ${y - offY}px) rotate(1.2deg)`; };
+    place(e.clientX, e.clientY);
+    const flip = (fn) => { // plynulé posunutí ostatních dlaždic
+      const items = $$("[data-w]", container), before = new Map(items.map((n) => [n, n.getBoundingClientRect()]));
+      fn();
+      for (const n of items) {
+        if (n === el) continue;
+        const a = before.get(n), b = n.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top;
+        if (dx || dy) n.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: "none" }], { duration: 160, easing: "ease-out" });
+      }
+    };
+    const tick = () => {
+      raf = 0;
+      const over = document.elementFromPoint(lastX, lastY)?.closest("[data-w]");
+      if (over && over !== el && over !== lastOver && container.contains(over)) {
+        const items = $$("[data-w]", container);
+        flip(() => (items.indexOf(el) < items.indexOf(over) ? over.after(el) : over.before(el)));
+        moved = true;
+      }
+      lastOver = over === el ? null : over;
+      // okraj obrazovky = posun stránky
+      const edge = 70;
+      if (lastY < edge) scrollBy(0, -10); else if (lastY > innerHeight - edge) scrollBy(0, 10);
+    };
+    const move = (ev) => { if (ev.pointerId !== pid) return; ev.preventDefault(); lastX = ev.clientX; lastY = ev.clientY; place(lastX, lastY); if (!raf) raf = requestAnimationFrame(tick); };
+    // posluchače na dokumentu: přesunutím prvku v DOM se ztrácí zachycení ukazatele
+    const up = (ev) => {
+      if (ev.pointerId !== pid) return;
+      document.removeEventListener("pointermove", move);
+      document.removeEventListener("pointerup", up);
+      document.removeEventListener("pointercancel", up);
+      cancelAnimationFrame(raf);
+      ghost.remove(); el.classList.remove("le-src");
+      if (moved) onEnd();
+    };
+    document.addEventListener("pointermove", move, { passive: false });
+    document.addEventListener("pointerup", up);
+    document.addEventListener("pointercancel", up);
+  });
 }
 
 // ---------------------------------------------------------------------
@@ -1444,12 +1732,16 @@ async function viewSettings(v) {
     <label class="field full">Poznámka pod výkazem<span class="hint">Např. „Nejsem plátce DPH.“ – platí pro všechny klienty.</span><textarea name="provider_vat_note" rows="2">${esc(st.provider_vat_note || "")}</textarea></label>
     <div class="full"><button class="btn primary">Uložit fakturační údaje</button></div>
   </form>
+  <div style="margin-top:16px">${layoutCard()}</div>
   <div class="card" style="margin-top:16px"><h3>Historie odeslaných e-mailů</h3>
     ${log.length ? `<div class="table-wrap"><table class="t cards"><thead><tr><th>Čas</th><th>Typ</th><th>Příjemci</th><th>Výsledek</th></tr></thead><tbody>
     ${log.map((l) => `<tr><td class="small c-main">${fmtDT(l.created_at)}</td><td data-label="Typ">${esc({ new: "Ke schválení", status: "Změna stavu", "client-status": "Reakce klienta", comment: "Komentář", reminder: "Připomínka" }[l.kind] || l.kind)}</td><td class="small" data-label="Příjemci"><div style="overflow-wrap:anywhere">${(l.recipients || []).map(esc).join(", ")}</div></td><td data-label="Výsledek"><div>${l.ok ? `<span class="badge st-approved">Odesláno</span>` : `<span class="badge st-rejected">Chyba</span>`} <span class="small muted">${esc(l.error || "")}</span></div></td></tr>`).join("")}
     </tbody></table></div>` : `<div class="empty">Zatím nebyly odeslány žádné e-maily.</div>`}</div>`;
   $("#pw").onclick = () => passwordModal();
   bindAppearance(v);
+  renderLayoutEditor(v);
+  bindLayoutEditor(v);
+  if (location.hash === "#/settings/layout") requestAnimationFrame(() => $("#layoutCard", v)?.scrollIntoView({ block: "start" }));
   $("#setForm").onsubmit = async (e) => {
     e.preventDefault();
     const fd = new FormData(e.target);
@@ -1483,6 +1775,7 @@ async function boot() {
   route();
 }
 startAutoTranslate();
+initTooltips();
 window.addEventListener("hashchange", route);
 api.onAuth((ev) => { if (ev === "PASSWORD_RECOVERY") setTimeout(() => passwordModal("Nastavte si nové heslo"), 500); });
 boot();
