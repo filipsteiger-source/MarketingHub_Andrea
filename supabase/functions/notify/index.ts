@@ -92,7 +92,7 @@ function postBlock(p: any) {
     <tr><td style="color:#6b7280;padding:4px 0;width:130px">Klient</td><td><b>${esc(p.client?.name)}</b></td></tr>
     <tr><td style="color:#6b7280;padding:4px 0">Projekt</td><td>${esc(p.project?.name)}</td></tr>
     <tr><td style="color:#6b7280;padding:4px 0">Příspěvek</td><td><b>${esc(p.title)}</b></td></tr>
-    <tr><td style="color:#6b7280;padding:4px 0">Síť / formát</td><td>${esc(NETWORKS[p.network] ?? p.network)} · ${esc(p.format)}</td></tr>
+    <tr><td style="color:#6b7280;padding:4px 0">Síť / formát</td><td>${esc(((p.networks?.length ? p.networks : [p.network]) as string[]).map((n) => NETWORKS[n] ?? n).join(" + "))} · ${esc(p.format)}</td></tr>
     <tr><td style="color:#6b7280;padding:4px 0">Publikace</td><td>${fmtDate(p.scheduled_at)}</td></tr>
     <tr><td style="color:#6b7280;padding:4px 0">Stav</td><td>${esc(STATUSES[p.status] ?? p.status)}</td></tr>
   </table>${text ? `<div style="background:#f9fafb;border-left:3px solid #4f46e5;padding:10px 14px;font-size:14px">${text}</div>` : ""}`;

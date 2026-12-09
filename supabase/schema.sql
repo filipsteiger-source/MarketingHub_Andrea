@@ -409,3 +409,36 @@ alter table public.clients
   add column if not exists logo_path text;
 alter table public.posts
   add column if not exists estimate_hours numeric(6,2) check (estimate_hours is null or estimate_hours >= 0);
+
+-- =====================================================================
+--  Více sociálních sítí u jednoho příspěvku (stejné jako supabase/vice-siti.sql)
+-- =====================================================================
+alter table public.posts
+  add column if not exists networks text[] not null default '{}';
+
+-- Povolené hodnoty (stejné jako u sloupce network)
+alter table public.posts drop constraint if exists posts_networks_check;
+alter table public.posts add constraint posts_networks_check
+  check (networks <@ array['facebook','instagram','tiktok','linkedin','youtube','x','pinterest','other']::text[]);
+
+-- Převod stávajících příspěvků: každý dostane svou dosavadní síť
+update public.posts set networks = array[network] where cardinality(networks) = 0;
+
+-- Sloupce network a networks se drží v souladu automaticky
+create or replace function public.posts_sync_networks() returns trigger
+language plpgsql as $$
+begin
+  -- starší verze aplikace mění jen "network" -> převzít do seznamu
+  if tg_op = 'UPDATE' and new.network is distinct from old.network and new.networks is not distinct from old.networks then
+    new.networks := array[new.network];
+  elsif new.networks is null or cardinality(new.networks) = 0 then
+    new.networks := array[new.network];
+  else
+    new.network := new.networks[1];
+  end if;
+  return new;
+end $$;
+
+drop trigger if exists posts_sync_networks on public.posts;
+create trigger posts_sync_networks before insert or update on public.posts
+  for each row execute function public.posts_sync_networks();
